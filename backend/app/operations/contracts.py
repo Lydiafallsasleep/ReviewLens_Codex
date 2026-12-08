@@ -95,6 +95,8 @@ class DiagnosisReport(StrictModel):
     source_mode: Literal["mock", "live"]
     source_prompt_version: str
     diagnosis_version: str
+    diagnosis_mode: Literal["rule", "live"] = "rule"
+    diagnosis_model: str | None = None
     scope: Scope
     coverage: Coverage
     issues: list[DiagnosedIssue]

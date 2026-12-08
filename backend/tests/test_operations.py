@@ -1,12 +1,13 @@
 import json
 
-import httpx2
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.analysis.llm import LLMSettings, OpenAIClient, ProviderError
 from backend.app.main import create_app
 from backend.app.operations.contracts import DiagnosedIssue, OptionSet
+from backend.app.operations.diagnosis import InvestigationPlan
 from backend.app.operations.recommendations import mock_options
 
 from test_analysis import add, run
@@ -131,12 +132,26 @@ def test_live_recommendations_validate_before_persistence(tmp_path, monkeypatch,
     # Populate current live-mode classifications with a controlled local classifier.
     from backend.app.analysis.classifier import MockClassifier
 
-    settings = LLMSettings(mode="live", base_url="https://example.test/v1", model="gptluna5.6")
+    settings = LLMSettings(mode="live", base_url="https://example.test/v1", model="gpt-5.6-luna")
     monkeypatch.setattr("backend.app.main.load_settings", lambda: (settings, "test-token"))
     with TestClient(create_app(tmp_path / "live.sqlite", classifier=MockClassifier())) as client:
         add(client, ("s", "1", "2026-12-01", "Delivery was late."))
         run(client)
+        def order_diagnosis(self, task, payload, schema):
+            assert schema is InvestigationPlan
+            assert self.settings.model == "gpt-5.6-luna"
+            return InvestigationPlan(issues=[
+                {"issue_id": issue["issue_id"],
+                 "hypothesis_ids": [item["hypothesis_id"] for item in reversed(issue["hypotheses"])]}
+                for issue in payload["issues"]
+            ])
+
+        monkeypatch.setattr(OpenAIClient, "generate_structured", order_diagnosis)
         report = post(client, "/api/diagnoses")
+        assert report["diagnosis_mode"] == "live"
+        assert report["diagnosis_model"] == "gpt-5.6-luna"
+        diagnosed = report["issues"][0]
+        assert diagnosed["recommended_investigation_steps"][0] == diagnosed["alternative_explanations"][0]["evidence_to_check"]
         options = mock_options(DiagnosedIssue.model_validate(report["issues"][0]), "minimal", True, False)
         invalid = {"evidence_indices": [999], "hypothesis_id": "invented", "relative_cost": "moderate"}
         if case in invalid:
@@ -154,7 +169,7 @@ def test_live_recommendations_validate_before_persistence(tmp_path, monkeypatch,
         if case == "valid":
             assert response.status_code == 201, response.text
             assert historical == response.json()["items"]
-            assert all(record["model"] == "gptluna5.6" and record["mode"] == "live" for record in historical)
+            assert all(record["model"] == "gpt-5.6-luna" and record["mode"] == "live" for record in historical)
         else:
             assert response.status_code == 502
             assert historical == []
@@ -166,14 +181,14 @@ def test_gateway_specific_endpoint_and_auth():
         assert request.url.params["api-version"] == "test-version"
         assert request.headers["api-key"] == "test-token"
         payload = json.loads(request.content)
-        assert payload["model"] == "gptluna5.6" and "response_format" not in payload
-        return httpx2.Response(200, json={"choices": [{"message": {"content": "not JSON"}}]})
+        assert payload["model"] == "gpt-5.6-luna" and "response_format" not in payload
+        return httpx.Response(200, json={"choices": [{"message": {"content": "not JSON"}}]})
 
     settings = LLMSettings(
-        mode="live", model="gptluna5.6", auth_header="api-key", json_mode=False,
+        mode="live", model="gpt-5.6-luna", json_mode=False,
         chat_url="https://example.test/openai/deployments/demo/chat/completions?api-version=test-version",
     )
     assert settings.configuration_error("test-token") is None
-    provider = OpenAIClient(settings, "test-token", httpx2.MockTransport(serve))
+    provider = OpenAIClient(settings, "test-token", httpx.MockTransport(serve))
     with pytest.raises(ProviderError, match="invalid or unexpected JSON"):
         provider.generate_structured("Return recommendations", {}, OptionSet)

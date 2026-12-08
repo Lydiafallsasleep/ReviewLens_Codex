@@ -11,7 +11,7 @@ from .contracts import (
     DiagnosisReport, Evidence, OperatingProfile, Profile, Recommendation, RecommendationBatch,
     RecommendationRequest, SafetyAlert, StrictModel,
 )
-from .diagnosis import create_diagnosis, safety_alerts
+from .diagnosis import create_diagnosis, prioritize_investigation, safety_alerts
 from .recommendations import RECOMMENDATION_VERSION, build_options
 from .store import OperationsStore
 
@@ -60,6 +60,13 @@ def operations_router(
         scope = Scope.model_validate(body.model_dump(exclude={"max_regular_issues"}))
         rows, _ = analysis.select(scope)
         report = create_diagnosis(rows, scope, analysis.model, analysis.mode, body.max_regular_issues)
+        if client and any(issue.priority != "immediate" for issue in report.issues):
+            if error := settings.configuration_error(api_key):
+                raise HTTPException(503, error)
+            try:
+                report = prioritize_investigation(report, client)
+            except ProviderError as error:
+                raise HTTPException(502, str(error)) from None
         store.save_diagnosis(report)
         return report
 
