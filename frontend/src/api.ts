@@ -22,10 +22,17 @@ export type ImportResult = {
   invalid_rows: { line: number; reason: string }[];
 };
 
+export type SafetyAlert = {
+  issue_id: string;
+  review_id: string;
+  evidence_quote: string;
+  issue_name: string;
+};
+
 export type Snapshot = "baseline" | "updated";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/reviews${path}`, options);
+  const response = await fetch(`/api${path}`, options);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${response.status}).`);
@@ -34,11 +41,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export function getReviews(offset: number, signal: AbortSignal) {
-  return request<ReviewPage>(`?offset=${offset}`, { signal });
+  return request<ReviewPage>(`/reviews?offset=${offset}`, { signal });
 }
 
 export function syncReviews(snapshot: Snapshot) {
-  return request<ImportResult>("/sync", {
+  return request<ImportResult>("/reviews/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ snapshot }),
@@ -48,5 +55,9 @@ export function syncReviews(snapshot: Snapshot) {
 export function uploadReviews(file: File) {
   const form = new FormData();
   form.append("file", file);
-  return request<ImportResult>("/upload", { method: "POST", body: form });
+  return request<ImportResult>("/reviews/upload", { method: "POST", body: form });
+}
+
+export function getSafetyAlerts(signal: AbortSignal) {
+  return request<SafetyAlert[]>("/safety-alerts", { signal });
 }

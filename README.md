@@ -1,6 +1,6 @@
 # ReviewLens · Codex implementation
 
-ReviewLens provides a review browser, FastAPI ingestion, and backend aspect analysis for the synthetic dataset. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the remaining workflow.
+ReviewLens provides a review browser, FastAPI ingestion, aspect analysis, operational diagnosis and improvement recommendations for the synthetic dataset. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the remaining workflow.
 
 ## Local development
 
@@ -64,6 +64,42 @@ Rates are fractions. For each complaint, the denominator is every valid review i
 Default `LLM_MODE=mock` works offline and uses deterministic English keyword rules. It is for demonstrations and automated tests. To use a real provider, set `LLM_MODE=live`, `LLM_API_KEY`, `LLM_BASE_URL` (API base including any version path), and `LLM_MODEL` in the server environment or ignored `.env`. The provider must support JSON mode on `/chat/completions`. Defaults are `LLM_TIMEOUT=30` seconds, `LLM_MAX_RETRIES=2` additional attempts for timeouts, transport failures, HTTP 408/429 and server errors, and `LLM_BATCH_SIZE=10`. Restart the API after editing settings.
 
 Phase 2 runs with a single Uvicorn worker and one active analysis job per database. Completed batches survive restart. Start another run to retry unfinished or failed reviews. Data preparation masks common email and phone formats and filters obvious injected instructions. It is not comprehensive PII detection or a guarantee against adversarial model output. Use synthetic data for this local, unauthenticated demo. Unsupported or invalid responses are tracked as failures rather than assigned sentiment.
+
+## Phase 3 operational diagnosis and recommendations
+
+1. Import the baseline and run Phase 2 analysis.
+2. Create an operating profile with `POST /api/restaurant-profiles`. Unknown fields can be omitted. A budget has a currency, and a known order volume has a daily or weekly period. If you authorize consideration of a small paid pilot, supply `pilot_budget_threshold` in the same currency. This is your planning threshold, not a cost estimate.
+3. Create a diagnosis with `POST /api/diagnoses` and body `{"store_id":"store-01"}`. Use its `diagnosis_id` and an issue's `issue_id` below. The report keeps customer observations, hypotheses, alternatives and investigation steps separate.
+4. Generate options with `POST /api/recommendations` and body `{"diagnosis_id":"…","profile_id":"…","issue_id":"…"}`. Omit `issue_id` to request all diagnosed issues. Profile ID is optional. Pass optional `previous_actions` as objects with `action` and `observed_outcome` to give the generator historical context. These are manager notes, not executed actions.
+5. Generate again to test versioning, then compare `/api/recommendations` and `/api/recommendations/history`. Previous options retain their original profile and quote snapshots.
+
+| Route | Behavior |
+| --- | --- |
+| `POST /api/restaurant-profiles` | Creates a profile and returns its ID. |
+| `GET /api/restaurant-profiles/{profile_id}` | Reads the current profile. |
+| `PUT /api/restaurant-profiles/{profile_id}` | Replaces profile fields. Omitted values become unknown. |
+| `GET /api/safety-alerts` | Lists potential safety incidents from stored reviews and Phase 2 classifications. Accepts store and inclusive date filters. |
+| `POST /api/diagnoses` | Saves a scoped report with coverage, priority issues and safety alerts. `max_regular_issues` defaults to 5 and excludes immediate safety issues from the cap. |
+| `GET /api/diagnoses/{diagnosis_id}` | Returns an immutable report. |
+| `POST /api/recommendations` | Generates and saves two or three options per selected issue. Invalid model output returns 502 without saving partial options. With no diagnosed issues, returns an empty list. |
+| `GET /api/recommendations` | Lists latest option versions, filterable by `issue_id`, `profile_id` and `diagnosis_id`. Supports `limit` and `offset`. |
+| `GET /api/recommendations/history` | Lists all option versions with the same filters. |
+| `GET /api/recommendations/{recommendation_id}` | Reads a single saved option. |
+| `GET /api/recommendations/{recommendation_id}/evidence` | Returns the option's saved evidence quotes and stable review IDs. |
+
+Safety triage runs on stored review text as soon as alerts are fetched, even before model analysis. The React review page checks after import and while the page is open. Alerts are unverified leads, are not complete safety detection, and do not send external notifications. Diagnosis gives safety issues priority regardless of count and uses verified-coverage periods for trend comparisons. It does not confirm a root cause from customer reviews. Recommendations require a manager decision. Estimated cost range stays null because this phase has no verified supplier quotes. Unknown or limited budget/staffing defaults to minimal-cost work with existing staff. No action is executed by the system.
+
+### HKUST GenAI setup
+
+The backend uses the same server-side provider for Phase 2 classifications and live Phase 3 recommendations. Copy `.env.example` to `.env`, then enter your HKUST GenAI settings:
+
+- Set `LLM_MODE=live` and fill the blank `LLM_API_KEY` with your own key.
+- `LLM_MODEL` is prefilled with `gptluna5.6` as requested. Use the exact model or deployment identifier shown in your HKUST account if it differs.
+- Fill `LLM_BASE_URL` with the OpenAI-compatible base documented by HKUST, or set `LLM_CHAT_URL` to their complete Chat Completions URL, including the documented API version if required. The full URL takes precedence.
+- Set `LLM_AUTH_HEADER` to the documented header. Supported values are `Authorization` (Bearer), `api-key`, and `Ocp-Apim-Subscription-Key`. If the model rejects the JSON-mode request parameter, set `LLM_JSON_MODE=false`. The backend still requires schema-valid JSON.
+- Restart FastAPI. Process environment variables override `.env`. In PowerShell, `Remove-Item Env:LLM_MODE -ErrorAction SilentlyContinue` clears a previous session-only mock override.
+
+For the first live check, diagnose one short date range after a live analysis run. Verify the run's `mode`, `model` and success counts. Then generate options for a single non-safety issue and check that its saved `mode` is `live`, the profile is correct, and all evidence resolves to the issue. Safety options use deterministic templates so their immediate escalation does not depend on the provider. The gateway adapter is tested with simulated HTTP. A real HKUST request requires your institution-issued configuration and credentials.
 
 ## ReviewLens · Member 2 数据交接
 

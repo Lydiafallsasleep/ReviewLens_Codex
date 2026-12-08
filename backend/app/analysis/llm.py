@@ -21,6 +21,9 @@ class ProviderError(Exception):
 class LLMSettings(BaseModel):
     mode: Literal["mock", "live"] = "mock"
     base_url: str = ""
+    chat_url: str = ""
+    auth_header: Literal["Authorization", "api-key", "Ocp-Apim-Subscription-Key"] = "Authorization"
+    json_mode: bool = True
     model: str = ""
     timeout: float = Field(default=30, gt=0, le=300)
     max_retries: int = Field(default=2, ge=0, le=8)
@@ -30,18 +33,22 @@ class LLMSettings(BaseModel):
     def model_name(self) -> str:
         return self.model if self.mode == "live" else "reviewlens-keyword-mock"
 
+    @property
+    def endpoint(self) -> str:
+        return self.chat_url or (self.base_url.rstrip("/") + "/chat/completions" if self.base_url else "")
+
     def configuration_error(self, api_key: str) -> str | None:
         if self.mode == "mock":
             return None
         try:
-            url = urlsplit(self.base_url)
+            url = urlsplit(self.endpoint)
             valid_url = url.scheme in ("http", "https") and url.hostname and not (
-                url.username or url.password or url.query or url.fragment
+                url.username or url.password or (url.query and not self.chat_url) or url.fragment
             )
         except ValueError:
             valid_url = False
         if not valid_url or not api_key.strip() or not self.model.strip():
-            return "Live analysis requires LLM_API_KEY, LLM_BASE_URL (HTTP or HTTPS), and LLM_MODEL."
+            return "Live analysis requires LLM_API_KEY, LLM_BASE_URL or LLM_CHAT_URL (HTTP or HTTPS), and LLM_MODEL."
         return None
 
 
@@ -69,14 +76,16 @@ class OpenAIClient:
                  + json.dumps(response_schema.model_json_schema())},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
-            "response_format": {"type": "json_object"},
         }
-        endpoint = self.settings.base_url.rstrip("/") + "/chat/completions"
+        if self.settings.json_mode:
+            request["response_format"] = {"type": "json_object"}
+        header = self.settings.auth_header
+        token = f"Bearer {self.api_key}" if header == "Authorization" else self.api_key
         with httpx2.Client(timeout=self.settings.timeout, transport=self.transport) as client:
             for attempt in range(self.settings.max_retries + 1):
                 try:
                     result = client.post(
-                        endpoint, json=request, headers={"Authorization": f"Bearer {self.api_key}"}
+                        self.settings.endpoint, json=request, headers={header: token}
                     )
                 except httpx2.TimeoutException:
                     error = "LLM request timed out."
