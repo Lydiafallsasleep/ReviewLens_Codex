@@ -1,6 +1,6 @@
 # ReviewLens · Codex implementation
 
-Phase 1 provides a review browser and FastAPI ingestion API for the synthetic dataset. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the remaining workflow.
+ReviewLens provides a review browser, FastAPI ingestion, and backend aspect analysis for the synthetic dataset. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the remaining workflow.
 
 ## Local development
 
@@ -38,6 +38,32 @@ The API starts with an empty `backend/data/reviewlens.sqlite3`. To select a diff
 Both write routes return `added`, `duplicates`, `invalid`, `total` and `invalid_rows`. Diagnostics identify the physical line on which an invalid record ends. Row-level validation skips rejected rows. An unreadable CSV or invalid header fails the upload and leaves the database unchanged. Duplicate identities preserve the first stored record, including when later snapshots contain edited text.
 
 Run the backend suite from the root with `.venv/bin/python -m pytest -q`. Run frontend type checks and bundling with `cd frontend && npm run build`. Use synthetic or authorized data in local development. This Phase 1 service has no authentication.
+
+## Phase 2 review analysis
+
+Start the same FastAPI server on port 8010. The Phase 2 endpoints are available in Swagger at `http://localhost:8010/docs`. The React review browser continues to handle uploads and imports.
+
+1. Import the baseline using **Sync baseline** in the UI or `POST /api/reviews/sync` with `{"snapshot":"baseline"}`.
+2. Start a run with `POST /api/analysis-runs` and body `{}` for all reviews. Optionally provide `store_id`, `start_date`, and `end_date` (inclusive dates in YYYY-MM-DD).
+3. Follow the response's `Location` header until the run reaches `completed`, `completed_with_errors`, or `failed`. `cached` counts reused successes. `succeeded` and `failed` count new attempts recorded in this run.
+4. Read the summary and rankings with the same scope as query parameters. An import performed after a run increases the scope denominator immediately and may make rates provisional until the next run.
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /api/analysis-runs` | Accepts work with HTTP 202. Returns 409 during another active run or 503 when live configuration is incomplete. |
+| `GET /api/analysis-runs/{run_id}` | Returns mode, model, prompt version, scope, counts, timestamps and errors. Unknown run IDs return 404. |
+| `GET /api/classified-reviews` | Lists scoped reviews with pagination, analysis status and aspect labels, including pending or failed items. Supports `limit` and `offset`. |
+| `GET /api/analysis/summary` | Returns valid, analyzed, pending and failed counts, coverage, overall negative and positive rates, and unique positive review counts by category. Mixed reviews can count toward both rates. |
+| `GET /api/analysis/issues` | Ranks negative issues by unique review count, includes supporting review IDs/quotes, flags safety reports and returns monthly trends if at least two months have analyzed reviews. |
+| `GET /api/review-evidence/{review_id}` | Returns the original review and current classification status/labels. URL-encode the stable review ID as needed. Unknown IDs return 404. |
+
+Rates are fractions. For each complaint, the denominator is every valid review in the scope. Its aspect-negative denominator counts unique analyzed reviews mentioning that issue at any sentiment. With incomplete coverage, `rate` is null and `provisional_rate` is populated when there is usable data. Provisional values can underestimate actual rates. Empty scopes and zero denominators yield null rates.
+
+### LLM configuration
+
+Default `LLM_MODE=mock` works offline and uses deterministic English keyword rules. It is for demonstrations and automated tests. To use a real provider, set `LLM_MODE=live`, `LLM_API_KEY`, `LLM_BASE_URL` (API base including any version path), and `LLM_MODEL` in the server environment or ignored `.env`. The provider must support JSON mode on `/chat/completions`. Defaults are `LLM_TIMEOUT=30` seconds, `LLM_MAX_RETRIES=2` additional attempts for timeouts, transport failures, HTTP 408/429 and server errors, and `LLM_BATCH_SIZE=10`. Restart the API after editing settings.
+
+Phase 2 runs with a single Uvicorn worker and one active analysis job per database. Completed batches survive restart. Start another run to retry unfinished or failed reviews. Data preparation masks common email and phone formats and filters obvious injected instructions. It is not comprehensive PII detection or a guarantee against adversarial model output. Use synthetic data for this local, unauthenticated demo. Unsupported or invalid responses are tracked as failures rather than assigned sentiment.
 
 ## ReviewLens · Member 2 数据交接
 

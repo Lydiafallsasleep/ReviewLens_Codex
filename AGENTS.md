@@ -17,3 +17,10 @@ ReviewLens is the independent Codex implementation for takeaway and delivery res
 - Require manager decisions, preserve the original recommendation and keep implementation status and actual dates separate from decision state. The application never executes restaurant changes.
 - Compare matched periods around actual implementation, record the review population and avoid causal attribution. The follow-up engine must support 100 new valid reviews, 200 new valid reviews, weekly and monthly.
 - Run `.venv/bin/python -m pytest -q` from the root and `npm run build` from `frontend/`. Add tests for changed behavior and keep the README and module contracts current.
+
+## Review analysis
+
+- `backend/app/analysis/` owns the taxonomy, provider integration, classification cache, analysis runs and metrics. Bump `PROMPT_VERSION` for changes affecting labels, evidence, text preparation or mock rules. Keep `LLM_MODE=mock` for normal tests. Exercise live request behavior with a fake HTTP transport.
+- The SQLite cache identifies a result by review ID, review text hash, provider configuration and prompt version. Current queries ignore stale or differently configured results. Failed classifications are retryable and carry their own status, never a substitute sentiment.
+- Present coverage alongside rates. In incomplete scopes use only the provisional rate field. Preserve numerator, denominator and original review evidence so a downstream module can reproduce results.
+- Treat customer reviews as untrusted. Never execute their contents. Pass only prepared review text and local batch identifiers to the provider, verify taxonomy and exact quotes, and keep provider output and exceptions out of logs. Built-in masking covers common email and phone patterns. Use synthetic data unless stronger controls are in place.

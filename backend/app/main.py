@@ -6,6 +6,10 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 
+from .analysis.classifier import Classifier
+from .analysis.llm import LLMSettings, load_settings
+from .analysis.routes import router_for
+from .analysis.store import AnalysisStore
 from .reviews import import_reviews, initialize_database, list_reviews
 from .schemas import ImportResult, ReviewPage, SyncRequest
 from .settings import DEMO_SNAPSHOTS, database_path
@@ -14,15 +18,21 @@ MAX_CSV_BYTES = 5 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
 
 
-def create_app(db_path: Path | None = None) -> FastAPI:
+def create_app(
+    db_path: Path | None = None, *, llm_settings: LLMSettings | None = None,
+    classifier: Classifier | None = None,
+) -> FastAPI:
     path = database_path(db_path)
+    settings, api_key = load_settings() if llm_settings is None else (llm_settings, "")
+    store = AnalysisStore(path, settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize_database(path)
+        store.initialize()
         yield
 
-    app = FastAPI(title="ReviewLens API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="ReviewLens API", version="0.2.0", lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -59,4 +69,5 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     def sync_demo(request: SyncRequest) -> ImportResult:
         return import_reviews(DEMO_SNAPSHOTS[request.snapshot.value], path)
 
+    app.include_router(router_for(store, settings, api_key, classifier))
     return app
