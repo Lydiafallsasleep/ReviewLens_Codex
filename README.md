@@ -1,8 +1,49 @@
-# ReviewLens · Member 2 数据交接
+# ReviewLens · Codex implementation
+
+Phase 1 provides a review browser and FastAPI ingestion API for the synthetic dataset. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the remaining workflow.
+
+## Local development
+
+Use Python 3.12 or newer and Node.js 20.19+ or 22.12+. From the repository root, install and start the API in one terminal:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+.venv/bin/python -m uvicorn backend.app.main:create_app --factory --reload --port 8010
+```
+
+Start the frontend in a second terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the Vite URL printed in the terminal (normally `http://localhost:5173`). Vite forwards `/api` to port 8010. The API reference is at `http://localhost:8010/docs`. For a frontend production build use `npm run build`; serve the build with a same-origin `/api` proxy when deploying.
+
+Use **Sync baseline**, then **Sync updated snapshot**, to import the synthetic data into a fresh database. To try validation, upload `demo_reviews.csv`. Results show added, duplicate and invalid records and reveal invalid row diagnostics.
+
+The API starts with an empty `backend/data/reviewlens.sqlite3`. To select a different application database, copy `.env.example` to `.env` and set `REVIEWLENS_DB_PATH`. A process environment variable takes precedence. The prebuilt root database is a read-only fixture by convention and the API rejects it as an application database. The tests use temporary databases.
+
+### API
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET /api/health` | Process readiness after database initialization. |
+| `GET /api/reviews` | Returns `items`, `total`, `limit`, `offset`. Query options: `limit` (1–200), `offset` (zero-based), optional exact `source` and `store_id` filters. Newest review dates appear first, with ties sorted by review ID. |
+| `POST /api/reviews/upload` | Multipart `file` field, UTF-8 CSV (optional BOM), max 5 MiB. Requires `source,store_id,source_review_id,review_date,review_text` headers. |
+| `POST /api/reviews/sync` | JSON `{"snapshot":"baseline"}` or `{"snapshot":"updated"}` imports a bundled synthetic snapshot. |
+
+Both write routes return `added`, `duplicates`, `invalid`, `total` and `invalid_rows`. Diagnostics identify the physical line on which an invalid record ends. Row-level validation skips rejected rows. An unreadable CSV or invalid header fails the upload and leaves the database unchanged. Duplicate identities preserve the first stored record, including when later snapshots contain edited text.
+
+Run the backend suite from the root with `.venv/bin/python -m pytest -q`. Run frontend type checks and bundling with `cd frontend && npm run build`. Use synthetic or authorized data in local development. This Phase 1 service has no authentication.
+
+## ReviewLens · Member 2 数据交接
 
 这份交付包含模拟评论同步脚本、可直接读取的 SQLite 数据库，以及供三个版本使用的测试数据。评论及前后期变化均为课堂模拟数据。
 
-## 文件清单
+### 文件清单
 
 | 文件 | 用途 |
 |---|---|
@@ -14,7 +55,7 @@
 | `demo_reviews.csv` | 9 条边界测试记录，覆盖重复 ID、空白评论、无效日期、文字相同但 ID 不同、含糊评论和混合反馈。首次导入后保留 6 条。 |
 | `README.md` | 这份交接和演示说明。 |
 
-## 组员如何接入
+### 组员如何接入
 
 - **Member 3 · Dify**：用 `clean_reviews.csv` 作为评论分类输入。输出保留 `review_id`，便于回查原文。
 - **Member 4 · Streamlit**：用 Python 的 `sqlite3` 读取 `reviewlens.db` 中的 `reviews` 表，可按 `review_date` 或 `store_id` 筛选。
@@ -27,7 +68,7 @@
 | 改善前 | 2026-11-17 至 2026-11-30 | 100 |
 | 改善后 | 2026-12-01 至 2026-12-14 | 100 |
 
-## 演示两次同步
+### 演示两次同步
 
 解压后在该目录运行。脚本仅使用 Python 标准库，建议使用 Python 3.9 或更新版本。如果系统命令是 `python3`，将下面的 `python` 换成 `python3`。
 
