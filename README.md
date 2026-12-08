@@ -109,6 +109,37 @@ The backend uses the OpenAI Python SDK with HKUST's `api-key` header for live cl
 
 Follow-up interpretation and next-round recommendation generation are later-phase work. Their AI prompts should use this same backend SDK adapter and configured model.
 
+## Phase 4 manager decisions and action tracking
+
+Use the **Manager actions** group at `http://localhost:8010/docs`. All these routes use `/api/restaurants/{restaurant_id}` as their prefix. The restaurant ID is the `profile_id` returned when you create an operating profile. For a recommendation generated with a profile, use that same profile. These routes enforce record scope and assume a controlled local demo with trusted users.
+
+| Method and suffix | Purpose |
+| --- | --- |
+| `POST /decisions` | Append an Accepted, Modified, Rejected or Deferred decision. Supply `recommendation_id`, `decision_status`, and `decision_reason`. Include `modified_action` for Modified. |
+| `GET /decisions`, `GET /decisions/{decision_id}` | Read prior decisions. List filters include `issue_id` and `recommendation_id`. |
+| `POST /actions` | Create a Planned action using `decision_id` for the latest Accepted or Modified decision. Multiple actions can share an issue. |
+| `GET /actions`, `GET /actions/{action_id}` | Read action records. The list accepts `issue_id` and `status`, including `In Progress` and `Completed`. |
+| `PATCH /actions/{action_id}` | Update actual action, owner, dates, status, notes, evidence or KPI fields. Omitted fields keep their current values. |
+| `GET /actions/{action_id}/history` | Read immutable action snapshots in event order. |
+| `GET /actions/eligible`, `GET /actions/{action_id}/eligibility` | List eligible actions or inspect this action's eligibility and blocking reasons. |
+
+Lists support `limit` and `offset`. Action creation preserves the original recommendation and the authorizing decision. To start implementation, send `implementation_status: "In Progress"`, `actual_start_date`, `actual_action_description`, and `responsible_owner`. In Progress actions can be Paused, Completed, or Cancelled. Paused actions can resume or be cancelled. Completing requires `actual_completion_date`. Completed and Cancelled statuses are terminal. Notes and date corrections can still be recorded with history. Conflicting transitions return 409 and invalid date or field combinations return 422.
+
+The follow-up handoff marks In Progress and Completed actions with a recorded actual start date as eligible to consider. It does not run evaluations or establish that review data is sufficient. Phase 6 will add the website forms for these operations.
+
+### Optional synthetic action demo
+
+Use a new SQLite path. The seeder uses mock analysis and creates three labeled synthetic actions for packaging, order verification and delivery handoff. It refuses the normal database path or any existing target file.
+
+```powershell
+python seed_action_demo.py --db backend/data/phase4-demo.sqlite3
+$env:REVIEWLENS_DB_PATH = "backend/data/phase4-demo.sqlite3"
+$env:LLM_MODE = "mock"
+python -m uvicorn backend.app.main:create_app --factory --port 8010
+```
+
+Use the restaurant ID printed by the seeder in the **Manager actions** routes. To return to the normal database, stop the server, clear the shell overrides with `Remove-Item Env:REVIEWLENS_DB_PATH, Env:LLM_MODE`, and restart.
+
 ## ReviewLens · Member 2 数据交接
 
 这份交付包含模拟评论同步脚本、可直接读取的 SQLite 数据库，以及供三个版本使用的测试数据。评论及前后期变化均为课堂模拟数据。

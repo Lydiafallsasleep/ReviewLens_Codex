@@ -6,6 +6,8 @@ from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 
+from .actions.routes import action_router
+from .actions.store import ActionStore
 from .analysis.classifier import Classifier
 from .analysis.llm import LLMSettings, load_settings
 from .analysis.routes import router_for
@@ -22,21 +24,23 @@ CHUNK_BYTES = 64 * 1024
 
 def create_app(
     db_path: Path | None = None, *, llm_settings: LLMSettings | None = None,
-    classifier: Classifier | None = None,
+    classifier: Classifier | None = None, synthetic_actions: bool = False,
 ) -> FastAPI:
     path = database_path(db_path)
     settings, api_key = load_settings() if llm_settings is None else (llm_settings, "")
     store = AnalysisStore(path, settings)
     operations = OperationsStore(path)
+    actions = ActionStore(path, synthetic=synthetic_actions)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize_database(path)
         store.initialize()
         operations.initialize()
+        actions.initialize()
         yield
 
-    app = FastAPI(title="ReviewLens API", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="ReviewLens API", version="0.4.0", lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -75,4 +79,5 @@ def create_app(
 
     app.include_router(router_for(store, settings, api_key, classifier))
     app.include_router(operations_router(operations, store, settings, api_key))
+    app.include_router(action_router(actions))
     return app

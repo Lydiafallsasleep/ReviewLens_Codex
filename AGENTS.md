@@ -30,3 +30,9 @@ ReviewLens is the independent Codex implementation for takeaway and delivery res
 - `backend/app/operations/` owns scoped reports, immediate safety triage, operating profiles and recommendation versions. Keep customer observations, provisional rates and operational hypotheses separate. Never mark a hypothesis as verified from customer reports alone.
 - Use the Phase 2 provider adapter for live generation. Validate evidence references against the saved issue and enforce budget and staffing constraints before storing suggestions. Keep provider credentials in server-side configuration. Recommendation inputs and outputs are historical snapshots.
 - Immediate triage and safety options must remain available without a live LLM. Keep manager approval explicit and do not execute actions.
+
+## Manager decisions and actions
+
+- Keep recommendation snapshots and manager decisions immutable. Store decision and execution status separately. Only the latest Accepted or Modified decision can authorize a new action.
+- Scope action and decision queries to an explicit restaurant profile. Validate transitions and dates in a write transaction and append audit snapshots atomically with material updates.
+- Use recorded actual start dates for the Phase 5 eligibility handoff. Store synthetic fixtures in separate databases and label their action records. Complete browser interaction belongs to Phase 6.
