@@ -1,180 +1,108 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { getReviews, getSafetyAlerts, syncReviews, uploadReviews, type ImportResult, type ReviewPage, type SafetyAlert } from "./api";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { ActionsPage } from "./ActionsPage";
+import { DiagnosisPage } from "./DiagnosisPage";
+import { ReviewsPage } from "./ReviewsPage";
+import { SettingsPage } from "./SettingsPage";
+import { SuggestionsPage } from "./SuggestionsPage";
+import { management } from "./managementApi";
+import { operations, type Diagnosis, type Profile } from "./operationsApi";
+import { Feedback, useLoad } from "./ui";
 
-const primaryButton = "bg-[#195743] text-white enabled:hover:bg-[#123f33]";
-const secondaryButton = "border border-[#cbd8cf] bg-white enabled:hover:bg-[#e8f0eb]";
-const panel = "rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6";
+const OverviewPage = lazy(() => import("./OverviewPage").then((module) => ({default: module.OverviewPage})));
+const FollowUpPage = lazy(() => import("./FollowUpPage").then((module) => ({default: module.FollowUpPage})));
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "The request failed.";
+const pages = {
+  overview: ["Overview", "▦"], reviews: ["Reviews", "▤"], diagnosis: ["Diagnosis", "◉"],
+  suggestions: ["Suggestions", "✦"], actions: ["Actions", "✓"], "follow-up": ["Follow-up", "↻"], settings: ["Settings", "⚙"],
+} as const;
+type Page = keyof typeof pages;
+function readPage(): Page {
+  const candidate = window.location.hash.slice(1);
+  return Object.hasOwn(pages, candidate) ? candidate as Page : "overview";
 }
 
 export function App() {
-  const [offset, setOffset] = useState(0);
-  const [revision, setRevision] = useState(0);
-  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
-  const [safetyError, setSafetyError] = useState(false);
-  const [page, setPage] = useState<ReviewPage>();
-  const [loadError, setLoadError] = useState("");
-  const [file, setFile] = useState<File>();
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<ImportResult>();
-  const [importError, setImportError] = useState("");
+  const [page, setPage] = useState(readPage);
+  const [revision, bump] = useState(0);
+  const refresh = useCallback(() => bump((value) => value + 1), []);
+  const [profileId, choose] = useState(() => localStorage.getItem("reviewlens:restaurant"));
+  const [profileSnapshot, remember] = useState<Profile>();
+  const [storeChoice, setStore] = useState<string>();
+  const [report, setReport] = useState<Diagnosis>();
+  const [chosenIssue, setChosenIssue] = useState("");
+  const workspace = useLoad(String(revision), management.workspace);
+  const profiles = useLoad(String(revision), operations.profiles);
+  const profile = profileSnapshot?.profile_id === profileId ? profileSnapshot
+    : profiles.data?.find((item) => item.profile_id === profileId);
+  const restaurant = profileId ?? "";
+  const prefs = useLoad(`${restaurant}:${revision}`, (signal) =>
+    restaurant ? management.preferences(restaurant, signal) : Promise.resolve(undefined));
+  const stores = workspace.data?.stores ?? [];
+  const store = storeChoice ?? prefs.data?.store_id ?? (stores.length === 1 ? stores[0] : "");
+  const scopeReport = !store || report?.scope.store_id === store ? report : undefined;
+  const go = (target: Page) => { if (readPage() !== target) window.location.hash = target; };
 
   useEffect(() => {
-    const controller = new AbortController();
-    getReviews(offset, controller.signal)
-      .then(setPage)
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setLoadError(errorMessage(error));
-      });
-    return () => controller.abort();
-  }, [offset, revision]);
-
+    const change = () => setPage(readPage());
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
   useEffect(() => {
-    const controller = new AbortController();
-    async function refreshSafety() {
-      try {
-        setAlerts(await getSafetyAlerts(controller.signal));
-        setSafetyError(false);
-      } catch {
-        if (!controller.signal.aborted) setSafetyError(true);
-      }
+    if (profileId === null && profiles.data?.length === 1) {
+      choose(profiles.data[0].profile_id);
+      localStorage.setItem("reviewlens:restaurant", profiles.data[0].profile_id);
     }
-    void refreshSafety();
-    const timer = window.setInterval(() => void refreshSafety(), 30_000);
-    return () => {
-      window.clearInterval(timer);
-      controller.abort();
-    };
-  }, [revision]);
-
-  function refresh(nextOffset: number) {
-    setPage(undefined);
-    setLoadError("");
-    setOffset(nextOffset);
-    setRevision((value) => value + 1);
+  }, [profileId, profiles.data]);
+  function pick(id: string) {
+    localStorage.setItem("reviewlens:restaurant", id);
+    choose(id);
+    setStore(undefined);
+    setReport(undefined);
+    setChosenIssue("");
   }
-
-  async function runImport(operation: () => Promise<ImportResult>) {
-    setBusy(true);
-    setResult(undefined);
-    setImportError("");
-    try {
-      setResult(await operation());
-      refresh(0);
-    } catch (error) {
-      setImportError(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+  function saveProfile(next?: Profile) {
+    if (next?.profile_id !== profileId) pick(next?.profile_id ?? "");
+    remember(next);
+    refresh();
   }
+  function changeReport(next: Diagnosis) { setReport(next); setChosenIssue(""); }
 
-  function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (file) void runImport(() => uploadReviews(file));
-  }
-
-  return (
-    <>
-      <header className="bg-[#173a30] text-white">
-        <div className="mx-auto max-w-6xl px-5 py-7 sm:px-8">
-          <span className="text-xl font-bold tracking-tight">ReviewLens</span>
-        </div>
+  return <div className="shell">
+    <a className="skip-link" href="#workspace-main" onClick={(event) => { event.preventDefault(); document.getElementById("workspace-main")?.focus(); }}>Skip to content</a>
+    <aside className="sidebar">
+      <a className="brand" href="#overview"><span className="brand-mark" aria-hidden>◈</span>ReviewLens</a>
+      <label className="workspace-label">Restaurant
+        <select aria-label="Current restaurant" value={restaurant} onChange={(e) => pick(e.target.value)}>
+          <option value="">Select restaurant</option>
+          {profiles.data?.map((item) => <option key={item.profile_id} value={item.profile_id}>{item.restaurant_name ?? item.profile_id.slice(0, 8)}</option>)}
+          {restaurant && !profiles.data?.some((item) => item.profile_id === restaurant) && <option value={restaurant}>{profile?.restaurant_name ?? restaurant.slice(0, 8)}</option>}
+        </select>
+      </label>
+      <nav className="navigation" aria-label="Main navigation">{Object.entries(pages).map(([key, [title, icon]]) =>
+        <a href={`#${key}`} key={key} aria-current={page === key ? "page" : undefined}><span aria-hidden>{icon}</span>{title}</a>)}</nav>
+      <div className="sidebar-status">
+        <span className={workspace.error ? "offline" : "online"} aria-hidden />
+        {workspace.error ? "Backend unavailable" : workspace.data ? "Backend connected" : "Connecting…"}
+        {workspace.data && <p>{workspace.data.synthetic_demo ? "Synthetic demo" : "Normal database"} · {workspace.data.mode === "live" ? "Live AI" : "Mock AI"}</p>}
+      </div>
+    </aside>
+    <main id="workspace-main" tabIndex={-1} className="main">
+      <header className="page-header">
+        <div><p className="eyebrow">Restaurant workspace</p><h1>{pages[page][0]}</h1></div>
+        <div className="header-state"><span className="tag">{profile?.restaurant_name ?? "No restaurant profile selected"}</span>
+          {workspace.data?.synthetic_demo && <span className="tag">Synthetic demo{workspace.data.simulated_date ? ` · ${workspace.data.simulated_date}` : ""}</span>}</div>
       </header>
-      <main className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Reviews</h1>
-        {safetyError && <p role="status" className="text-sm text-red-800">Safety alerts are temporarily unavailable.</p>}
-        {alerts.length > 0 && (
-          <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950" aria-labelledby="safety-heading" aria-live="polite">
-            <h2 id="safety-heading" className="text-lg font-semibold">Immediate manager attention</h2>
-            <p className="mt-1 text-sm">Potential food safety reports. Verify promptly using your incident procedure.</p>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">
-              {alerts.map((alert) => (
-                <li key={`${alert.issue_id}:${alert.review_id}`}>
-                  <strong>{alert.issue_name}</strong> · “{alert.evidence_quote}” · {alert.review_id}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <div className="grid gap-4 md:grid-cols-2">
-          <section className={panel} aria-labelledby="upload-heading">
-            <h2 id="upload-heading" className="text-lg font-semibold">Upload CSV</h2>
-            <p className="my-2 text-sm text-slate-600">Choose an authorized UTF-8 review snapshot up to 5 MiB.</p>
-            <form onSubmit={handleUpload} className="mt-4 flex flex-wrap items-center gap-3">
-              <input aria-label="Review CSV" type="file" accept=".csv,text/csv" disabled={busy}
-                className="max-w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-[#edf3ee] file:px-3 file:py-2"
-                onChange={(event) => setFile(event.target.files?.[0])} />
-              <button className={primaryButton} disabled={busy || !file}>Upload reviews</button>
-            </form>
-          </section>
-          <section className={panel} aria-labelledby="demo-heading">
-            <h2 id="demo-heading" className="text-lg font-semibold">Demo synchronization</h2>
-            <p className="my-2 text-sm text-slate-600">Load the baseline first, then the updated synthetic snapshot.</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button className={secondaryButton} disabled={busy} onClick={() => void runImport(() => syncReviews("baseline"))}>Sync baseline</button>
-              <button className={secondaryButton} disabled={busy} onClick={() => void runImport(() => syncReviews("updated"))}>Sync updated snapshot</button>
-            </div>
-          </section>
-        </div>
-        <div role="status" aria-live="polite">
-          {busy && <p>Importing reviews…</p>}
-          {result && (
-            <div className={panel}>
-              <p><strong>{result.added} added</strong> · {result.duplicates} duplicates · {result.invalid} invalid · {result.total} total</p>
-              {result.invalid_rows.length > 0 && (
-                <details className="mt-3">
-                  <summary className="cursor-pointer font-medium">Skipped rows</summary>
-                  <ul className="mt-2 list-disc pl-5 text-sm">
-                    {result.invalid_rows.map(({ line, reason }) => <li key={line}>Line {line}: {reason}</li>)}
-                  </ul>
-                </details>
-              )}
-            </div>
-          )}
-        </div>
-        {importError && <p role="alert" className="text-red-800">{importError}</p>}
-        <section className={panel} aria-labelledby="stored-heading">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="stored-heading" className="text-lg font-semibold">Stored reviews</h2>
-            {page && <span className="text-sm text-slate-600">{page.total} total</span>}
-          </div>
-          {loadError && (
-            <div className="mt-4 flex items-center gap-4">
-              <p role="alert" className="text-red-800">{loadError}</p>
-              <button className={secondaryButton} onClick={() => refresh(offset)}>Retry</button>
-            </div>
-          )}
-          {!page && !loadError && <p className="mt-4 text-sm text-slate-600" role="status">Loading reviews…</p>}
-          {page && page.total === 0 && <p className="mt-4 text-sm text-slate-600">Upload a CSV or sync a demo snapshot to see reviews here.</p>}
-          {page && page.total > 0 && (
-            <>
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-[#edf3ee]">
-                    <tr><th scope="col" className="p-3">Date</th><th scope="col" className="p-3">Source / store</th><th scope="col" className="p-3">Review</th></tr>
-                  </thead>
-                  <tbody>
-                    {page.items.map((review) => (
-                      <tr key={review.review_id} className="border-b border-[#e7ede9] align-top">
-                        <td className="whitespace-nowrap p-3"><time dateTime={review.review_date}>{review.review_date}</time></td>
-                        <td className="p-3">{review.source}<br /><span className="text-slate-600">{review.store_id}</span></td>
-                        <td className="min-w-48 p-3 break-words">{review.review_text}<br /><span className="text-xs text-slate-600">{review.review_id}</span></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <nav className="mt-4 flex flex-wrap items-center gap-3" aria-label="Review pages">
-                <button className={secondaryButton} disabled={offset === 0} onClick={() => refresh(Math.max(0, offset - page.limit))}>Previous</button>
-                <span className="text-sm">{offset + 1}–{offset + page.items.length} of {page.total}</span>
-                <button className={secondaryButton} disabled={offset + page.limit >= page.total} onClick={() => refresh(offset + page.limit)}>Next</button>
-              </nav>
-            </>
-          )}
-        </section>
-      </main>
-    </>
-  );
+      <Feedback error={workspace.error || profiles.error || prefs.error} retry={() => { workspace.retry(); profiles.retry(); prefs.retry(); }}/>
+      <Suspense fallback={<p role="status">Loading page…</p>}>
+      {page === "overview" && <OverviewPage store={store} restaurant={restaurant} today={workspace.data?.simulated_date} revision={revision} go={go}/>}
+      {page === "reviews" && <ReviewsPage store={store} stores={stores} setStore={setStore} revision={revision} refresh={refresh}/>}
+      {page === "diagnosis" && <DiagnosisPage store={store} report={scopeReport} onReport={changeReport} suggest={(issue) => {setChosenIssue(issue); go("suggestions");}}/>}
+      {page === "suggestions" && <SuggestionsPage key={restaurant} profile={profile} setProfile={saveProfile} store={store} report={scopeReport}
+        onReport={changeReport} chosenIssue={chosenIssue} revision={revision} refresh={refresh}/>}
+      {page === "actions" && <ActionsPage key={restaurant} restaurant={restaurant} revision={revision} refresh={refresh}/>}
+      {page === "follow-up" && <FollowUpPage key={restaurant} restaurant={restaurant} store={store} revision={revision} refresh={refresh}/>}
+      {page === "settings" && <SettingsPage profile={profile} setProfile={saveProfile} workspace={workspace.data} store={store} revision={revision} refresh={refresh}/>}
+      </Suspense>
+    </main>
+  </div>;
 }

@@ -31,11 +31,17 @@ export type SafetyAlert = {
 
 export type Snapshot = "baseline" | "updated";
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, options);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${response.status}).`);
+    const detail = body?.detail;
+    const message = Array.isArray(detail) ? detail.map((item) => item.msg).filter(Boolean).join(" · ") : detail;
+    throw new ApiError(response.status, typeof message === "string" && message ? message : `Request failed (${response.status}).`);
   }
   return response.json();
 }

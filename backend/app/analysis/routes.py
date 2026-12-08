@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response
 
 from .classifier import Classifier, LiveClassifier, MockClassifier
-from .contracts import PROMPT_VERSION, Classification, ClassificationPage, PageScope, Rankings, Run, Scope, Summary
+from .contracts import PROMPT_VERSION, Classification, ClassificationPage, ReviewFilters, Rankings, Run, Scope, Summary
 from .llm import LLMSettings, OpenAIClient
 from .metrics import coverage, monthly_trends, rank, summarize
 from .store import ActiveRunError, AnalysisStore
@@ -55,9 +55,9 @@ def router_for(
 
     @router.get("/classified-reviews", response_model=ClassificationPage)
     def classified_reviews(
-        scope: Annotated[PageScope, Query()],
+        scope: Annotated[ReviewFilters, Query()],
     ) -> ClassificationPage:
-        rows, total = store.select(scope, scope.limit, scope.offset)
+        rows, total = store.select(scope, scope.limit, scope.offset, filters_query=scope)
         return ClassificationPage(items=rows, total=total, limit=scope.limit, offset=scope.offset)
 
     @router.get("/review-evidence/{review_id:path}", response_model=Classification)

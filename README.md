@@ -125,7 +125,7 @@ Use the **Manager actions** group at `http://localhost:8010/docs`. All these rou
 
 Lists support `limit` and `offset`. Action creation preserves the original recommendation and the authorizing decision. To start implementation, send `implementation_status: "In Progress"`, `actual_start_date`, `actual_action_description`, and `responsible_owner`. In Progress actions can be Paused, Completed, or Cancelled. Paused actions can resume or be cancelled. Completing requires `actual_completion_date`. Completed and Cancelled statuses are terminal. Notes and date corrections can still be recorded with history. Conflicting transitions return 409 and invalid date or field combinations return 422.
 
-The follow-up handoff marks In Progress and Completed actions with a recorded actual start date as eligible to consider. It does not run evaluations or establish that review data is sufficient. Phase 6 will add the website forms for these operations.
+The follow-up handoff marks In Progress and Completed actions with a recorded actual start date as eligible to consider. It does not run evaluations or establish that review data is sufficient. The browser Actions and Suggestions pages provide forms for these operations.
 
 ### Optional synthetic action demo
 
@@ -179,6 +179,43 @@ python -m uvicorn backend.app.main:create_app --factory --port 8010
 3. Run `POST /api/analysis-runs` with `{}`, wait for completion, then check follow-up status. Expect 100 newly imported, analyzed reviews available for the trigger and the status **Ready for Evaluation**.
 4. Run `POST /follow-up/evaluate` with `{"request_id":"class-demo-1"}`. Inspect the saved action metrics, scope, next-round advice and action history. The advice is labeled mock. Do not expect fixed complaint rates.
 5. Reimport the same snapshot and confirm zero new reviews. Rerun with the same request ID to retrieve the original cycle. A new scheduled run remains blocked until the next trigger is due. The full browser interface is Phase 6.
+
+## Phase 6 browser workspace
+
+The seven workspace pages share the selected restaurant. Reviews provides import, analysis and scoped search; Diagnosis links issues to review evidence; Suggestions saves manager decisions; Actions records execution and shows audit history; Follow-up runs and displays evaluations; Settings manages operating profiles, cadence and the synthetic clock. Overview shows real API metrics. No provider credentials are sent to the browser.
+
+From PowerShell in the repository root, use two terminals. Install dependencies once, or after updating the branch.
+
+```powershell
+# Terminal 1, backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --port 8010
+```
+
+```powershell
+# Terminal 2, frontend
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open the printed Vite address, normally `http://localhost:5173`. To run a synthetic demonstration instead, first stop the backend and run the commands below in terminal 1. The seeder refuses existing database paths. Use a new filename to repeat the demonstration.
+
+```powershell
+.\.venv\Scripts\python.exe seed_action_demo.py --db backend/data/browser-demo.sqlite3 --empty
+$env:REVIEWLENS_DB_PATH = "backend/data/browser-demo.sqlite3"
+$env:LLM_MODE = "mock"
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:create_app --factory --port 8010
+```
+
+1. In **Settings**, save a restaurant profile and set the simulated date to November 30, 2026.
+2. In **Reviews**, sync the baseline and run analysis. In **Diagnosis**, generate a report and select a non-safety issue. In **Suggestions**, generate options, then record a decision with November 30, 2026 as the decision date.
+3. In **Actions**, create the planned action and set it In Progress with actual start December 1, an owner and a description. Then record a completion date, or leave it In Progress for evaluation.
+4. In **Follow-up**, save preferences for store `store-01` and the 100-review frequency **before** importing the updated snapshot. In **Settings**, change the simulated date to December 14. In **Reviews**, sync the updated snapshot and run analysis again.
+5. Back in **Follow-up**, run the eligible evaluation and inspect the saved history, before/after rates and next-round recommendation.
+
+The application is a local demonstration with scoped records and no authentication. Follow-up runs when requested by a manager. The website does not delete or reset databases. Use a separate empty demo database for a fresh start. For verification, run `python -m pytest -q` from the root and `npm.cmd run lint` and `npm.cmd run build` from `frontend`.
 
 ## ReviewLens · Member 2 数据交接
 

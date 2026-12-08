@@ -80,7 +80,9 @@ def seed(path: Path, group_baseline: bool = False) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True, help="New demo database path. Existing databases are refused.")
-    parser.add_argument("--group-baseline", action="store_true", help="Use the original 100 synthetic baseline reviews for Phase 5.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--group-baseline", action="store_true", help="Use the original 100 synthetic baseline reviews.")
+    mode.add_argument("--empty", action="store_true", help="Initialize a fresh synthetic workspace without preloaded records.")
     args = parser.parse_args()
     path = database_path(args.db)
     if path in {database_path(None), DEFAULT_DB}:
@@ -91,12 +93,18 @@ def main() -> None:
     except FileExistsError:
         parser.error(f"Demo database path already exists: {path}")
     try:
-        restaurant_id = seed(path, args.group_baseline)
+        if args.empty:
+            with TestClient(create_app(path, llm_settings=LLMSettings(mode="mock"), synthetic_actions=True)):
+                pass
+            restaurant_id = None
+        else:
+            restaurant_id = seed(path, args.group_baseline)
     except Exception:
         path.unlink(missing_ok=True)
         raise
     print(f"Synthetic demo database: {path}")
-    print(f"Demo restaurant ID: {restaurant_id}")
+    if restaurant_id is not None:
+        print(f"Demo restaurant ID: {restaurant_id}")
 
 
 if __name__ == "__main__":

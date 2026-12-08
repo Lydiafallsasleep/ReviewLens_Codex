@@ -38,6 +38,15 @@ def operations_router(
     def create_profile(profile: OperatingProfile) -> Profile:
         return store.save_profile(profile)
 
+    @router.get("/restaurant-profiles")
+    def profiles(
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+        offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    ) -> list[Profile]:
+        with store.connect() as db:
+            rows = db.execute("SELECT payload FROM operating_profiles ORDER BY rowid DESC LIMIT ? OFFSET ?", (limit, offset))
+            return [Profile.model_validate_json(row[0]) for row in rows]
+
     @router.get("/restaurant-profiles/{profile_id}")
     def get_profile(profile_id: str) -> Profile:
         if (profile := store.get_profile(profile_id)) is None:
@@ -69,6 +78,18 @@ def operations_router(
                 raise HTTPException(502, str(error)) from None
         store.save_diagnosis(report)
         return report
+
+    @router.get("/diagnoses")
+    def diagnoses(
+        store_id: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    ) -> list[DiagnosisReport]:
+        with store.connect() as db:
+            rows = db.execute(
+                """SELECT payload FROM diagnosis_reports WHERE (? IS NULL OR json_extract(payload, '$.scope.store_id') = ?)
+                   ORDER BY rowid DESC LIMIT ?""", (store_id, store_id, limit),
+            )
+            return [DiagnosisReport.model_validate_json(row[0]) for row in rows]
 
     @router.get("/diagnoses/{diagnosis_id}")
     def diagnosis(diagnosis_id: str) -> DiagnosisReport:
