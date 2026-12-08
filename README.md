@@ -140,6 +140,46 @@ python -m uvicorn backend.app.main:create_app --factory --port 8010
 
 Use the restaurant ID printed by the seeder in the **Manager actions** routes. To return to the normal database, stop the server, clear the shell overrides with `Remove-Item Env:REVIEWLENS_DB_PATH, Env:LLM_MODE`, and restart.
 
+## Phase 5 continuous improvement
+
+Use **Continuous improvement** in Swagger. Routes below are relative to `/api/restaurants/{restaurant_id}`. The restaurant ID is the profile ID returned by Phase 3. Follow-up preferences require one explicit review `store_id` per restaurant. A store can only be assigned to one follow-up stream. This is scope filtering for a controlled demo; it does not authenticate callers.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /follow-up/preferences`, `PUT /follow-up/preferences` | Read or save the store, frequency, timezone, enabled flag and comparison thresholds. |
+| `GET /follow-up/status`, `GET /follow-up/readiness` | Refresh trigger progress, classification counts, eligible action IDs and blockers. Trigger readiness and data sufficiency are separate. |
+| `POST /follow-up/evaluate` | Run a due scheduled evaluation. An optional `request_id` makes client retries return the same evaluation. |
+| `POST /follow-up/manual` | Evaluate available scoped data without consuming the scheduled queue. Optionally set `action_id` to select one action and `request_id` for retry safety. |
+| `GET /evaluations`, `GET /evaluations/{evaluation_id}` | Inspect stored cycles. A cycle records checkpoints, mode, model, actions, periods and limitations. |
+| `GET /evaluations/{evaluation_id}/metrics`, `GET /evaluations/{evaluation_id}/recommendations` | Read deterministic comparison metrics or the saved next-round interpretation. |
+| `GET /actions/{action_id}/evaluations` | Inspect the stored results for a single action. |
+
+### Trigger and evaluation policy
+
+- Accepted frequencies are `reviews_100`, `reviews_200`, `weekly` and `monthly`. Configure after importing baseline data and before importing updates. The initial checkpoint is the last existing review for that store. Frequency changes preserve the checkpoint and history. Changing cadence or timezone reanchors the next calendar date.
+- A SQLite trigger logs only successful new inserts in the same transaction as review import. Review-frequency cycles process a FIFO prefix, normally 100 or 200. If that prefix has too few post-action reviews, it extends just enough to reach the minimum for every eligible action when possible. Reviews outside each action's post window are excluded from its metrics. Surplus reports stay queued. A future-dated entry blocks checkpoint advancement past that entry until its date arrives.
+- Weekly cycles use seven-day intervals. Monthly cycles retain the configured day where possible, clamping to the last valid day in shorter months. A successful overdue calendar run consumes currently available new reviews and advances to the first future due date. Missed intervals are coalesced into this run. Status is computed on request against current imports, analysis results and the local date. This release has no autonomous scheduler.
+- Defaults are a 14-day baseline ending before actual implementation, 30 valid reviews per comparison window, and a 3 percentage-point meaningful-change threshold. They are configurable demo assumptions and do not establish statistical significance. Each period needs complete classification coverage for a reported complaint rate. Store and issue scopes are enforced. A custom action evaluation date scope can narrow the windows; inherited diagnosis dates still identify the source report and do not cap post-implementation reviews. Product-level scope cannot be reliably inferred.
+- Python computes complaint rate as distinct reviews with a negative mention of the issue divided by all valid reviews in the window, plus percentage-point and relative changes. A zero baseline leaves relative change null. Historical results preserve the original baseline and the latest comparable post-window comparison. When action outcomes disagree, the aggregate can be Mixed. With insufficient data for any selected action, the run cannot advance the checkpoint.
+- Successful scheduled cycles save metrics, recommendation and action audit history atomically before advancing the checkpoint. Insufficient results are saved without advancement. Provider failures return HTTP 502 and preserve pending work. Use a stable `request_id` when retrying a successful or blocked submission. If conditions have changed after a saved insufficient-data result, use a new request ID. A model may suggest another frequency, but only the preferences API can change the schedule.
+
+### Windows synthetic acceptance run
+
+Use a fresh path; the script refuses to overwrite any existing database.
+
+```powershell
+python seed_action_demo.py --db backend/data/phase5-demo.sqlite3 --group-baseline
+$env:REVIEWLENS_DB_PATH = "backend/data/phase5-demo.sqlite3"
+$env:LLM_MODE = "mock"
+python -m uvicorn backend.app.main:create_app --factory --port 8010
+```
+
+1. Use the printed restaurant ID and save preferences with `{"store_id":"store-01","frequency":"reviews_100","timezone":"Asia/Hong_Kong"}`. The seeder imported and analyzed the 100 baseline reviews, created three completed synthetic actions and set the demo clock to November 30, 2026.
+2. Import `{"snapshot":"updated"}` at `POST /api/reviews/sync`. Expect 100 new and 100 duplicate reviews. Advance `PUT /api/demo/clock` to `{"simulated_date":"2026-12-14"}` so the complete synthetic post-action window is available. The clock endpoint rejects writes in normal databases.
+3. Run `POST /api/analysis-runs` with `{}`, wait for completion, then check follow-up status. Expect 100 newly imported, analyzed reviews available for the trigger and the status **Ready for Evaluation**.
+4. Run `POST /follow-up/evaluate` with `{"request_id":"class-demo-1"}`. Inspect the saved action metrics, scope, next-round advice and action history. The advice is labeled mock. Do not expect fixed complaint rates.
+5. Reimport the same snapshot and confirm zero new reviews. Rerun with the same request ID to retrieve the original cycle. A new scheduled run remains blocked until the next trigger is due. The full browser interface is Phase 6.
+
 ## ReviewLens · Member 2 数据交接
 
 这份交付包含模拟评论同步脚本、可直接读取的 SQLite 数据库，以及供三个版本使用的测试数据。评论及前后期变化均为课堂模拟数据。

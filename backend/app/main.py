@@ -9,9 +9,12 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from .actions.routes import action_router
 from .actions.store import ActionStore
 from .analysis.classifier import Classifier
-from .analysis.llm import LLMSettings, load_settings
+from .analysis.llm import LLMSettings, OpenAIClient, load_settings
 from .analysis.routes import router_for
 from .analysis.store import AnalysisStore
+from .followups.engine import FollowUpEngine
+from .followups.routes import follow_up_router
+from .followups.store import FollowUpStore
 from .operations.routes import operations_router
 from .operations.store import OperationsStore
 from .reviews import import_reviews, initialize_database, list_reviews
@@ -31,6 +34,8 @@ def create_app(
     store = AnalysisStore(path, settings)
     operations = OperationsStore(path)
     actions = ActionStore(path, synthetic=synthetic_actions)
+    followups = FollowUpStore(actions)
+    followup_engine = FollowUpEngine(followups, store, OpenAIClient(settings, api_key) if settings.mode == "live" else None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -38,9 +43,10 @@ def create_app(
         store.initialize()
         operations.initialize()
         actions.initialize()
+        followups.initialize()
         yield
 
-    app = FastAPI(title="ReviewLens API", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="ReviewLens API", version="0.5.0", lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -80,4 +86,5 @@ def create_app(
     app.include_router(router_for(store, settings, api_key, classifier))
     app.include_router(operations_router(operations, store, settings, api_key))
     app.include_router(action_router(actions))
+    app.include_router(follow_up_router(followup_engine))
     return app

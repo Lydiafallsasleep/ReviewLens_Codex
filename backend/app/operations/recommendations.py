@@ -129,8 +129,13 @@ def option_violation(
     return None
 
 
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:T[0-9:.+-]+Z?)?")
+
+
 def scrub(value):
     if isinstance(value, str):
+        if ISO_DATE.fullmatch(value):
+            return value
         return PHONE.sub("[redacted]", EMAIL.sub("[redacted]", value))
     if isinstance(value, list):
         return [scrub(item) for item in value]

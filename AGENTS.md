@@ -36,3 +36,9 @@ ReviewLens is the independent Codex implementation for takeaway and delivery res
 - Keep recommendation snapshots and manager decisions immutable. Store decision and execution status separately. Only the latest Accepted or Modified decision can authorize a new action.
 - Scope action and decision queries to an explicit restaurant profile. Validate transitions and dates in a write transaction and append audit snapshots atomically with material updates.
 - Use recorded actual start dates for the Phase 5 eligibility handoff. Store synthetic fixtures in separate databases and label their action records. Complete browser interaction belongs to Phase 6.
+
+## Continuous improvement
+
+- Record imported review identities transactionally. Isolate each restaurant's store in the ledger and advance its checkpoint only after saving a successful scheduled cycle and action audit events. Manual and insufficient evaluations must preserve the queue.
+- Calculate rates from the stored classifications and matching periods in Python. Surface coverage, sample sizes, original and previous comparisons, and limits on causal interpretation. Never change preferences or execute an action based on model output.
+- Keep the simulated clock inside explicitly synthetic SQLite databases. Check status on demand and do not claim background scheduling. Phase 6 owns browser interactions.
