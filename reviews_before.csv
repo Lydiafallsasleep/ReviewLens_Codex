@@ -1,0 +1,101 @@
+source,store_id,source_review_id,review_date,review_text
+mock_delivery,store-01,B-001,2026-11-17,Good value for the portion.
+mock_delivery,store-01,B-002,2026-11-17,The rider knocked even though I asked for a quiet drop-off.
+mock_delivery,store-01,B-003,2026-11-17,They sent plain noodles instead of the spicy ones. The menu had a good selection.
+mock_delivery,store-01,B-004,2026-11-17,"The app said 30 minutes, but delivery took close to an hour."
+mock_delivery,store-01,B-005,2026-11-17,The broth leaked out around the lid. The portion was good for the price.
+mock_delivery,store-01,B-006,2026-11-17,The ginger chicken was really fragrant.
+mock_delivery,store-01,B-007,2026-11-17,The driver handled the bag carefully.
+mock_delivery,store-01,B-008,2026-11-17,My lunch arrived after my break had ended. My order was missing the extra dumplings.
+mock_delivery,store-01,B-009,2026-11-18,"The app said 30 minutes, but delivery took close to an hour. At least the side salad was fresh."
+mock_delivery,store-01,B-010,2026-11-18,I asked for no onions and the wrap came with onions.
+mock_delivery,store-01,B-011,2026-11-18,The hot and cold dishes came in separate bags.
+mock_delivery,store-01,B-012,2026-11-18,The rice was a little dry. My lunch arrived after my break had ended.
+mock_delivery,store-01,B-013,2026-11-18,I ate this during my break.
+mock_delivery,store-01,B-014,2026-11-18,The curry was milder than I expected.
+mock_delivery,store-01,B-015,2026-11-18,I'd only buy this again with the meal deal.
+mock_delivery,store-01,B-016,2026-11-19,Some curry spilled out of the container before it arrived. The portion was good for the price.
+mock_delivery,store-01,B-017,2026-11-19,The order arrived twenty minutes after the app's estimate.
+mock_delivery,store-01,B-018,2026-11-19,I appreciated the message letting me know the order was running behind.
+mock_delivery,store-01,B-019,2026-11-19,I got chicken instead of the tofu I ordered. The soup was lukewarm when I opened it.
+mock_delivery,store-01,B-020,2026-11-19,The rest of the order was fine. It arrived well after the delivery window.
+mock_delivery,store-01,B-021,2026-11-19,The noodles had a good bite.
+mock_delivery,store-01,B-022,2026-11-19,The dressing cup leaked all over the napkins. I ordered at six and it only turned up after seven.
+mock_delivery,store-01,B-023,2026-11-20,I ordered at six and it only turned up after seven. The sesame noodles were tasty.
+mock_delivery,store-01,B-024,2026-11-20,The texture of the fish was a bit tough.
+mock_delivery,store-01,B-025,2026-11-20,It arrived well after the delivery window. The rest of the meal was decent.
+mock_delivery,store-01,B-026,2026-11-20,The pickup shelf was easy to find.
+mock_delivery,store-01,B-027,2026-11-20,The salad was someone else's order. I'll give it another try next week.
+mock_delivery,store-01,B-028,2026-11-20,The order arrived twenty minutes after the app's estimate.
+mock_delivery,store-01,B-029,2026-11-20,The cilantro was wilted.
+mock_delivery,store-01,B-030,2026-11-21,There was soup pooled at the bottom of the bag. The portion was good for the price.
+mock_delivery,store-01,B-031,2026-11-21,The allergen information on the label was easy to understand.
+mock_delivery,store-01,B-032,2026-11-21,The insulated bag kept the meal warm.
+mock_delivery,store-01,B-033,2026-11-21,Delivery was late enough that I had to start my shift without eating. The second drink I paid for wasn't in the bag.
+mock_delivery,store-01,B-034,2026-11-21,The portion was good for the price. The dressing cup leaked all over the napkins.
+mock_delivery,store-01,B-035,2026-11-21,The receipt matched everything I ordered.
+mock_delivery,store-01,B-036,2026-11-21,The rest of the order was fine. The second drink I paid for wasn't in the bag.
+mock_delivery,store-01,B-037,2026-11-22,There was no allergen label on my order.
+mock_delivery,store-01,B-038,2026-11-22,I'll give it another try next week. The rice bowl was cold in the middle.
+mock_delivery,store-01,B-039,2026-11-22,The person at the counter was friendly.
+mock_delivery,store-01,B-040,2026-11-22,The driver followed the note about using the side entrance.
+mock_delivery,store-01,B-041,2026-11-22,The noodle broth had run out of its tub into the carrier bag. Delivery was late enough that I had to start my shift without eating. The sauce on the side I asked for was mixed into the bowl.
+mock_delivery,store-01,B-042,2026-11-22,The meal bundle was a good deal.
+mock_delivery,store-01,B-043,2026-11-22,It arrived well after the delivery window.
+mock_delivery,store-01,B-044,2026-11-23,Delivery was late enough that I had to start my shift without eating. The person on the phone was helpful.
+mock_delivery,store-01,B-045,2026-11-23,The chips were room temperature when delivered.
+mock_delivery,store-01,B-046,2026-11-23,The pickup staff had my bag ready when I got there.
+mock_delivery,store-01,B-047,2026-11-23,The soup leaked into the paper bag. My hot sandwich had gone cold before it reached me.
+mock_delivery,store-01,B-048,2026-11-23,The pasta portion was smaller than usual.
+mock_delivery,store-01,B-049,2026-11-23,The sauce on the side I asked for was mixed into the bowl. The greens were still crisp.
+mock_delivery,store-01,B-050,2026-11-23,The staff member was patient when I called.
+mock_delivery,store-01,B-051,2026-11-24,They handled my refund politely.
+mock_delivery,store-01,B-052,2026-11-24,I found a hair in my salad.
+mock_delivery,store-01,B-053,2026-11-24,The order was almost forty minutes late. The fried rice arrived cold.
+mock_delivery,store-01,B-054,2026-11-24,The chicken was too oily for me.
+mock_delivery,store-01,B-055,2026-11-24,The delivery fee felt high for such a short trip.
+mock_delivery,store-01,B-056,2026-11-24,The label made it easy to tell the two mains apart.
+mock_delivery,store-01,B-057,2026-11-24,The courier left it at the wrong door.
+mock_delivery,store-01,B-058,2026-11-24,The dressing cup leaked all over the napkins. The order was almost forty minutes late.
+mock_delivery,store-01,B-059,2026-11-25,The rice was a little dry. The rice bowl was cold in the middle.
+mock_delivery,store-01,B-060,2026-11-25,They followed my note about leaving the onions out.
+mock_delivery,store-01,B-061,2026-11-25,Pretty disappointing overall.
+mock_delivery,store-01,B-062,2026-11-25,Delivery was late enough that I had to start my shift without eating. The dumplings were barely warm on arrival.
+mock_delivery,store-01,B-063,2026-11-25,Great food.
+mock_delivery,store-01,B-064,2026-11-25,The soup was lukewarm when I opened it.
+mock_delivery,store-01,B-065,2026-11-25,The dumplings were barely warm on arrival. I liked the grilled chicken.
+mock_delivery,store-01,B-066,2026-11-26,The portion was good for the price. The meal was dripping through the bag when I picked it up.
+mock_delivery,store-01,B-067,2026-11-26,Sauce had seeped through the box and onto the other food. The sesame noodles were tasty.
+mock_delivery,store-01,B-068,2026-11-26,The menu had a good selection. The soup leaked into the paper bag.
+mock_delivery,store-01,B-069,2026-11-26,Sauce had seeped through the box and onto the other food. The rice was a little dry.
+mock_delivery,store-01,B-070,2026-11-26,I couldn't get a clear answer about whether the sauce contained peanuts.
+mock_delivery,store-01,B-071,2026-11-26,The rice was fluffy.
+mock_delivery,store-01,B-072,2026-11-26,The cardboard container went soft underneath.
+mock_delivery,store-01,B-073,2026-11-27,I'd order the tofu bowl again.
+mock_delivery,store-01,B-074,2026-11-27,The fried rice arrived cold. The sesame noodles were tasty.
+mock_delivery,store-01,B-075,2026-11-27,The fries were cold by the time they arrived. The rest of the order was fine.
+mock_delivery,store-01,B-076,2026-11-27,The order arrived twenty minutes after the app's estimate. The fries were cold by the time they arrived.
+mock_delivery,store-01,B-077,2026-11-27,The broth leaked out around the lid. The food was nicely seasoned.
+mock_delivery,store-01,B-078,2026-11-27,The chicken tasted freshly cooked.
+mock_delivery,store-01,B-079,2026-11-27,The greens were still crisp. The meal was dripping through the bag when I picked it up.
+mock_delivery,store-01,B-080,2026-11-28,The meal was dripping through the bag when I picked it up. The side of rice was missing.
+mock_delivery,store-01,B-081,2026-11-28,"The drink was packed separately, which I appreciated."
+mock_delivery,store-01,B-082,2026-11-28,The container was sturdy and easy to carry.
+mock_delivery,store-01,B-083,2026-11-28,The noodle broth had run out of its tub into the carrier bag. The portion was good for the price.
+mock_delivery,store-01,B-084,2026-11-28,Some curry spilled out of the container before it arrived.
+mock_delivery,store-01,B-085,2026-11-28,Dinner came half an hour after the promised delivery time.
+mock_delivery,store-01,B-086,2026-11-28,"The menu had a good selection. The app said 30 minutes, but delivery took close to an hour."
+mock_delivery,store-01,B-087,2026-11-29,There was soup pooled at the bottom of the bag. The order was almost forty minutes late.
+mock_delivery,store-01,B-088,2026-11-29,The instructions on the allergy label were clear.
+mock_delivery,store-01,B-089,2026-11-29,I ordered at six and it only turned up after seven. I had to microwave the curry before I could eat it.
+mock_delivery,store-01,B-090,2026-11-29,The chips were crisp.
+mock_delivery,store-01,B-091,2026-11-29,One corner of the food box had split.
+mock_delivery,store-01,B-092,2026-11-29,Dinner came half an hour after the promised delivery time. The rest of the order was fine.
+mock_delivery,store-01,B-093,2026-11-29,I got chicken instead of the tofu I ordered.
+mock_delivery,store-01,B-094,2026-11-30,I asked for no onions and the wrap came with onions.
+mock_delivery,store-01,B-095,2026-11-30,Dinner came half an hour after the promised delivery time. The chips were room temperature when delivered.
+mock_delivery,store-01,B-096,2026-11-30,My lunch arrived after my break had ended. The salad was someone else's order. My hot sandwich had gone cold before it reached me.
+mock_delivery,store-01,B-097,2026-11-30,The rice tasted dry today.
+mock_delivery,store-01,B-098,2026-11-30,The mango dessert was delicious.
+mock_delivery,store-01,B-099,2026-11-30,The lettuce was crisp and fresh.
+mock_delivery,store-01,B-100,2026-11-30,The soup was too salty for me.
