@@ -127,7 +127,7 @@ def test_versions_and_profile_snapshots_survive_restart(tmp_path):
         assert client.get(f"/api/recommendations/{v1[0]['recommendation_id']}/evidence").json() == v1[0]["supporting_evidence"]
 
 
-@pytest.mark.parametrize("case", ["valid", "invalid_json", "evidence_indices", "hypothesis_id", "relative_cost"])
+@pytest.mark.parametrize("case", ["valid", "repair", "invalid_json", "evidence_indices", "hypothesis_id", "relative_cost"])
 def test_live_recommendations_validate_before_persistence(tmp_path, monkeypatch, case):
     # Populate current live-mode classifications with a controlled local classifier.
     from backend.app.analysis.classifier import MockClassifier
@@ -157,16 +157,27 @@ def test_live_recommendations_validate_before_persistence(tmp_path, monkeypatch,
         if case in invalid:
             options[0] = options[0].model_copy(update={case: invalid[case]})
 
+        calls = []
+
         def live(self, task, payload, schema):
+            calls.append(payload.get("validation_feedback"))
             assert schema is OptionSet and payload["evidence"][0]["index"] == 0
+            assert payload["allowed_costs"] == ["minimal"]
+            assert payload["allowed_efforts"] == ["low"]
+            assert payload["allowed_roles"] == ["manager"]
             if case == "invalid_json":
                 raise ProviderError("LLM returned invalid or unexpected JSON.")
+            if case == "repair" and len(calls) == 1:
+                return OptionSet(options=[options[0].model_copy(update={"implementation_effort": "medium"}), options[1]])
             return OptionSet(options=options)
 
         monkeypatch.setattr(OpenAIClient, "generate_structured", live)
         response = client.post("/api/recommendations", json={"diagnosis_id": report["diagnosis_id"]})
         historical = client.get("/api/recommendations/history").json()["items"]
-        if case == "valid":
+        if case == "repair":
+            assert len(calls) == 2
+            assert "staffing limit" in calls[1]
+        if case in ("valid", "repair"):
             assert response.status_code == 201, response.text
             assert historical == response.json()["items"]
             assert all(record["model"] == "gpt-5.6-luna" and record["mode"] == "live" for record in historical)
