@@ -42,3 +42,8 @@ ReviewLens is the independent Codex implementation for takeaway and delivery res
 - Record imported review identities transactionally. Isolate each restaurant's store in the ledger and advance its checkpoint only after saving a successful scheduled cycle and action audit events. Manual and insufficient evaluations must preserve the queue.
 - Calculate rates from the stored classifications and matching periods in Python. Surface coverage, sample sizes, original and previous comparisons, and limits on causal interpretation. Never change preferences or execute an action based on model output.
 - Keep the simulated clock inside explicitly synthetic SQLite databases. Check status on demand and do not claim background scheduling. Phase 6 owns browser interactions.
+
+## Browser workspace
+
+- Use the typed frontend API clients and backend-calculated metrics. Keep active restaurant selection distinct from review-store filters. Persist business decisions, actions, profiles and follow-up settings through their APIs.
+- Keep AI mode, readiness and insufficient-data states visible. Check desktop and narrow viewports, including the full synthetic path from import to saved evaluation. Run `npm run lint` and `npm run build` from `frontend`.

@@ -36,6 +36,13 @@ class PageScope(Scope):
     offset: int = Field(default=0, ge=0, le=2**63 - 1)
 
 
+class ReviewFilters(PageScope):
+    search: str | None = Field(default=None, max_length=300)
+    sentiment: Literal["positive", "negative", "neutral"] | None = None
+    category: str | None = None
+    status: Literal["pending", "succeeded", "failed"] | None = None
+
+
 class Aspect(BaseModel):
     model_config = ConfigDict(extra="forbid")
     review_id: str

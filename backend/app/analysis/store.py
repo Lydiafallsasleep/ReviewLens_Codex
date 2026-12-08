@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..schemas import Review
-from .contracts import PROMPT_VERSION, Aspect, Classification, Run, Scope
+from .contracts import PROMPT_VERSION, Aspect, Classification, ReviewFilters, Run, Scope
 from .llm import LLMSettings
 
 SCHEMA = """
@@ -149,7 +149,7 @@ class AnalysisStore:
 
     def select(
         self, scope: Scope, limit: int = -1, offset: int = 0, review_id: str | None = None,
-        *, connection: sqlite3.Connection | None = None,
+        *, connection: sqlite3.Connection | None = None, filters_query: ReviewFilters | None = None,
     ) -> tuple[list[Classification], int]:
         filters = """
             FROM reviews r
@@ -163,6 +163,20 @@ class AnalysisStore:
         start = scope.start_date and scope.start_date.isoformat()
         end = scope.end_date and scope.end_date.isoformat()
         params = (self.key, scope.store_id, scope.store_id, start, start, end, end, review_id, review_id)
+        if filters_query:
+            search, status, sentiment, category = (
+                filters_query.search, filters_query.status, filters_query.sentiment, filters_query.category,
+            )
+            filters += """
+                AND (? IS NULL OR instr(lower(r.review_text), lower(?)) > 0 OR instr(lower(r.review_id), lower(?)) > 0)
+                AND (? IS NULL OR coalesce(c.status, 'pending') = ?)
+                AND ((? IS NULL AND ? IS NULL) OR EXISTS (
+                    SELECT 1 FROM json_each(c.aspects) a
+                    WHERE (? IS NULL OR json_extract(a.value, '$.sentiment') = ?)
+                    AND (? IS NULL OR json_extract(a.value, '$.category') = ?)
+                ))
+            """
+            params += (search, search, search, status, status, sentiment, category, sentiment, sentiment, category, category)
         with (self.connect() if connection is None else nullcontext(connection)) as db:
             if connection is None:
                 db.execute("BEGIN")

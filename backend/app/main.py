@@ -46,11 +46,22 @@ def create_app(
         followups.initialize()
         yield
 
-    app = FastAPI(title="ReviewLens API", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="ReviewLens API", version="0.6.0", lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/workspace")
+    def workspace() -> dict:
+        with actions.connect() as db:
+            stores = [row[0] for row in db.execute("SELECT DISTINCT store_id FROM reviews ORDER BY store_id")]
+            synthetic = bool(db.execute("SELECT synthetic FROM action_tracking_settings WHERE singleton = 1").fetchone()[0])
+            clock = db.execute("SELECT simulated_date FROM follow_up_demo_clock WHERE singleton = 1").fetchone()
+        return {
+            "stores": stores, "synthetic_demo": synthetic, "simulated_date": clock[0] if synthetic and clock else None,
+            "mode": settings.mode, "model": settings.model_name,
+        }
 
     @app.get("/api/reviews", response_model=ReviewPage)
     def get_reviews(
