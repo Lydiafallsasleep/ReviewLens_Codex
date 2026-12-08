@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+body {
+  @apply m-0 bg-[#f4f6f2] text-[#172b25] antialiased;
+}
+
+button {
+  @apply cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-default disabled:opacity-45;
+}
+
+button:focus-visible, input:focus-visible, summary:focus-visible {
+  @apply outline-2 outline-offset-2 outline-teal-700;
+}

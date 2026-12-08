@@ -1,0 +1,62 @@
+import csv
+from contextlib import asynccontextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated
+
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+
+from .reviews import import_reviews, initialize_database, list_reviews
+from .schemas import ImportResult, ReviewPage, SyncRequest
+from .settings import DEMO_SNAPSHOTS, database_path
+
+MAX_CSV_BYTES = 5 * 1024 * 1024
+CHUNK_BYTES = 64 * 1024
+
+
+def create_app(db_path: Path | None = None) -> FastAPI:
+    path = database_path(db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        initialize_database(path)
+        yield
+
+    app = FastAPI(title="ReviewLens API", version="0.1.0", lifespan=lifespan)
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/reviews", response_model=ReviewPage)
+    def get_reviews(
+        limit: Annotated[int, Query(ge=1, le=200)] = 25,
+        offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        source: str | None = None,
+        store_id: str | None = None,
+    ) -> ReviewPage:
+        return list_reviews(path, limit, offset, source, store_id)
+
+    @app.post("/api/reviews/upload", response_model=ImportResult)
+    def upload_reviews(file: Annotated[UploadFile, File()]) -> ImportResult:
+        try:
+            with TemporaryDirectory(prefix="reviewlens-upload-") as directory:
+                incoming = Path(directory) / "reviews.csv"
+                size = 0
+                with incoming.open("wb") as output:
+                    while chunk := file.file.read(CHUNK_BYTES):
+                        size += len(chunk)
+                        if size > MAX_CSV_BYTES:
+                            raise HTTPException(status_code=413, detail="CSV exceeds 5 MiB.")
+                        output.write(chunk)
+                return import_reviews(incoming, path)
+        except UnicodeError as error:
+            raise HTTPException(status_code=422, detail="CSV must use UTF-8 encoding.") from error
+        except (csv.Error, ValueError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post("/api/reviews/sync", response_model=ImportResult)
+    def sync_demo(request: SyncRequest) -> ImportResult:
+        return import_reviews(DEMO_SNAPSHOTS[request.snapshot.value], path)
+
+    return app
