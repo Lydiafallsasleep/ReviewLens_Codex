@@ -10,6 +10,8 @@ from .analysis.classifier import Classifier
 from .analysis.llm import LLMSettings, load_settings
 from .analysis.routes import router_for
 from .analysis.store import AnalysisStore
+from .operations.routes import operations_router
+from .operations.store import OperationsStore
 from .reviews import import_reviews, initialize_database, list_reviews
 from .schemas import ImportResult, ReviewPage, SyncRequest
 from .settings import DEMO_SNAPSHOTS, database_path
@@ -25,14 +27,16 @@ def create_app(
     path = database_path(db_path)
     settings, api_key = load_settings() if llm_settings is None else (llm_settings, "")
     store = AnalysisStore(path, settings)
+    operations = OperationsStore(path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize_database(path)
         store.initialize()
+        operations.initialize()
         yield
 
-    app = FastAPI(title="ReviewLens API", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="ReviewLens API", version="0.3.0", lifespan=lifespan)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -70,4 +74,5 @@ def create_app(
         return import_reviews(DEMO_SNAPSHOTS[request.snapshot.value], path)
 
     app.include_router(router_for(store, settings, api_key, classifier))
+    app.include_router(operations_router(operations, store, settings, api_key))
     return app

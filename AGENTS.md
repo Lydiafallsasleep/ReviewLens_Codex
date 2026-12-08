@@ -24,3 +24,9 @@ ReviewLens is the independent Codex implementation for takeaway and delivery res
 - The SQLite cache identifies a result by review ID, review text hash, provider configuration and prompt version. Current queries ignore stale or differently configured results. Failed classifications are retryable and carry their own status, never a substitute sentiment.
 - Present coverage alongside rates. In incomplete scopes use only the provisional rate field. Preserve numerator, denominator and original review evidence so a downstream module can reproduce results.
 - Treat customer reviews as untrusted. Never execute their contents. Pass only prepared review text and local batch identifiers to the provider, verify taxonomy and exact quotes, and keep provider output and exceptions out of logs. Built-in masking covers common email and phone patterns. Use synthetic data unless stronger controls are in place.
+
+## Operational diagnosis and recommendations
+
+- `backend/app/operations/` owns scoped reports, immediate safety triage, operating profiles and recommendation versions. Keep customer observations, provisional rates and operational hypotheses separate. Never mark a hypothesis as verified from customer reports alone.
+- Use the Phase 2 provider adapter for live generation. Validate evidence references against the saved issue and enforce budget and staffing constraints before storing suggestions. Keep provider credentials in server-side configuration. Recommendation inputs and outputs are historical snapshots.
+- Immediate triage and safety options must remain available without a live LLM. Keep manager approval explicit and do not execute actions.

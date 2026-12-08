@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { getReviews, syncReviews, uploadReviews, type ImportResult, type ReviewPage } from "./api";
+import { getReviews, getSafetyAlerts, syncReviews, uploadReviews, type ImportResult, type ReviewPage, type SafetyAlert } from "./api";
 
 const primaryButton = "bg-[#195743] text-white enabled:hover:bg-[#123f33]";
 const secondaryButton = "border border-[#cbd8cf] bg-white enabled:hover:bg-[#e8f0eb]";
@@ -12,6 +12,8 @@ function errorMessage(error: unknown) {
 export function App() {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
+  const [safetyError, setSafetyError] = useState(false);
   const [page, setPage] = useState<ReviewPage>();
   const [loadError, setLoadError] = useState("");
   const [file, setFile] = useState<File>();
@@ -28,6 +30,24 @@ export function App() {
       });
     return () => controller.abort();
   }, [offset, revision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refreshSafety() {
+      try {
+        setAlerts(await getSafetyAlerts(controller.signal));
+        setSafetyError(false);
+      } catch {
+        if (!controller.signal.aborted) setSafetyError(true);
+      }
+    }
+    void refreshSafety();
+    const timer = window.setInterval(() => void refreshSafety(), 30_000);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [revision]);
 
   function refresh(nextOffset: number) {
     setPage(undefined);
@@ -64,6 +84,20 @@ export function App() {
       </header>
       <main className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8">
         <h1 className="text-3xl font-semibold tracking-tight">Reviews</h1>
+        {safetyError && <p role="status" className="text-sm text-red-800">Safety alerts are temporarily unavailable.</p>}
+        {alerts.length > 0 && (
+          <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950" aria-labelledby="safety-heading" aria-live="polite">
+            <h2 id="safety-heading" className="text-lg font-semibold">Immediate manager attention</h2>
+            <p className="mt-1 text-sm">Potential food safety reports. Verify promptly using your incident procedure.</p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">
+              {alerts.map((alert) => (
+                <li key={`${alert.issue_id}:${alert.review_id}`}>
+                  <strong>{alert.issue_name}</strong> · “{alert.evidence_quote}” · {alert.review_id}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="grid gap-4 md:grid-cols-2">
           <section className={panel} aria-labelledby="upload-heading">
             <h2 id="upload-heading" className="text-lg font-semibold">Upload CSV</h2>
