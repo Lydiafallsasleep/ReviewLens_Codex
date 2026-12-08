@@ -202,3 +202,30 @@ def test_timeout_retry_and_redaction(monkeypatch):
 def test_missing_live_configuration(tmp_path):
     with TestClient(create_app(tmp_path / "live.sqlite", llm_settings=LLMSettings(mode="live"))) as client:
         assert client.post("/api/analysis-runs", json={}).status_code == 503
+
+
+def test_provider_receives_aspect_schema_and_invalid_rows_are_isolated():
+    def handler(request):
+        system = json.loads(request.content)["messages"][0]["content"]
+        schema = json.loads(system.split("Return JSON matching this schema: ", 1)[1])
+        assert set(schema["properties"]["results"]["items"]["required"]) == {"id", "aspects"}
+        assert schema["$defs"]["RawAspect"]["properties"]["sentiment"]["enum"] == [
+            "positive", "negative", "neutral",
+        ]
+        aspect = {
+            "category": " food quality ", "subcategory": "Taste",
+            "sentiment": "POSITIVE", "evidence_quote": "Delicious.",
+        }
+        return response(json.dumps({"results": [
+            {"id": 0, "aspects": [aspect]},
+            {"id": 1, "aspects": [aspect | {"sentiment": "unrecognized"}]},
+            {"id": 2, "aspects": [aspect | {"subcategory": "made up"}]},
+            {"id": 3, "aspects": [aspect | {"review_id": "should not be emitted"}]},
+        ]}))
+
+    results = live_classifier(handler).classify([model_review("Delicious.")] * 4)
+    assert results[0][0].category == "Food Quality"
+    assert results[0][0].sentiment == "positive"
+    assert "aspects.0.sentiment" in results[1]
+    assert "category/subcategory" in results[2]
+    assert "unexpected field" in results[3]

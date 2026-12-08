@@ -15,7 +15,7 @@ TAXONOMY = {
     "Safety & Hygiene": ("food contamination", "foreign objects", "allergen concerns"),
     "Other / Unclear": ("other issues", "insufficient information"),
 }
-PROMPT_VERSION = "review-aspects-v1"
+PROMPT_VERSION = "review-aspects-v2"
 
 
 class Scope(BaseModel):
