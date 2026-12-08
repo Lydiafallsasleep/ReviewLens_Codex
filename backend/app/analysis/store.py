@@ -1,7 +1,7 @@
 import hashlib
 import json
 import sqlite3
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -148,7 +148,8 @@ class AnalysisStore:
             )
 
     def select(
-        self, scope: Scope, limit: int = -1, offset: int = 0, review_id: str | None = None
+        self, scope: Scope, limit: int = -1, offset: int = 0, review_id: str | None = None,
+        *, connection: sqlite3.Connection | None = None,
     ) -> tuple[list[Classification], int]:
         filters = """
             FROM reviews r
@@ -162,8 +163,9 @@ class AnalysisStore:
         start = scope.start_date and scope.start_date.isoformat()
         end = scope.end_date and scope.end_date.isoformat()
         params = (self.key, scope.store_id, scope.store_id, start, start, end, end, review_id, review_id)
-        with self.connect() as db:
-            db.execute("BEGIN")
+        with (self.connect() if connection is None else nullcontext(connection)) as db:
+            if connection is None:
+                db.execute("BEGIN")
             total = db.execute(f"SELECT COUNT(*) {filters}", params).fetchone()[0]
             rows = db.execute(
                 f"""SELECT r.*, c.status, c.analyzed_at, c.error, c.aspects {filters}
