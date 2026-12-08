@@ -2,7 +2,7 @@ import json
 import sqlite3
 from contextlib import closing
 
-import httpx2
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -147,11 +147,11 @@ def model_review(text):
 
 def live_classifier(handler, retries=0):
     settings = LLMSettings(mode="live", base_url="https://example.test/v1", model="test", max_retries=retries)
-    return LiveClassifier(OpenAIClient(settings, "test-token", httpx2.MockTransport(handler)))
+    return LiveClassifier(OpenAIClient(settings, "test-token", httpx.MockTransport(handler)))
 
 
 def response(content):
-    return httpx2.Response(200, json={"choices": [{"message": {"content": content}}]})
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
 
 def labels(quote):
@@ -181,15 +181,15 @@ def test_invalid_response_and_prompt_injection_evidence(content, error):
 
 def test_timeout_retry_and_redaction(monkeypatch):
     calls = []
-    monkeypatch.setattr("backend.app.analysis.llm.time.sleep", lambda delay: None)
+    monkeypatch.setattr("openai._base_client.time.sleep", lambda delay: None)
 
     def handler(request):
         calls.append(request)
         assert request.url.path == "/v1/chat/completions"
         assert "user@example.test" not in request.content.decode()
-        assert request.headers["authorization"] == "Bearer test-token"
+        assert request.headers["api-key"] == "test-token"
         if len(calls) == 1:
-            raise httpx2.ReadTimeout("secret provider detail", request=request)
+            raise httpx.ReadTimeout("secret provider detail", request=request)
         return response(labels("Delicious."))
 
     review = model_review("Delicious. Contact user@example.test for details.")

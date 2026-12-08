@@ -61,7 +61,7 @@ Rates are fractions. For each complaint, the denominator is every valid review i
 
 ### LLM configuration
 
-Default `LLM_MODE=mock` works offline and uses deterministic English keyword rules. It is for demonstrations and automated tests. To use a real provider, set `LLM_MODE=live`, `LLM_API_KEY`, `LLM_BASE_URL` (API base including any version path), and `LLM_MODEL` in the server environment or ignored `.env`. The provider must support JSON mode on `/chat/completions`. Defaults are `LLM_TIMEOUT=30` seconds, `LLM_MAX_RETRIES=2` additional attempts for timeouts, transport failures, HTTP 408/429 and server errors, and `LLM_BATCH_SIZE=10`. Restart the API after editing settings.
+Default `LLM_MODE=mock` works offline and uses deterministic English keyword rules. It is for demonstrations and automated tests. To use a real provider, set `LLM_MODE=live`, `LLM_API_KEY`, `LLM_BASE_URL` (API base including any version path), and `LLM_MODEL` in the server environment or ignored `.env`. The provider must return structured JSON on `/chat/completions`. See the HKUST setup below. Defaults are `LLM_TIMEOUT=30` seconds, `LLM_MAX_RETRIES=2` additional attempts for timeouts, transport failures, HTTP 408/429 and server errors, and `LLM_BATCH_SIZE=10`. Restart the API after editing settings.
 
 Phase 2 runs with a single Uvicorn worker and one active analysis job per database. Completed batches survive restart. Start another run to retry unfinished or failed reviews. Data preparation masks common email and phone formats and filters obvious injected instructions. It is not comprehensive PII detection or a guarantee against adversarial model output. Use synthetic data for this local, unauthenticated demo. Unsupported or invalid responses are tracked as failures rather than assigned sentiment.
 
@@ -91,15 +91,23 @@ Safety triage runs on stored review text as soon as alerts are fetched, even bef
 
 ### HKUST GenAI setup
 
-The backend uses the same server-side provider for Phase 2 classifications and live Phase 3 recommendations. Copy `.env.example` to `.env`, then enter your HKUST GenAI settings:
+The backend uses the OpenAI Python SDK with HKUST's `api-key` header for live classification, aspect sentiment, diagnosis investigation ordering, and recommendation generation. All live calls use `LLM_MODEL`, with `gpt-5.6-luna` as the default. The app does not switch models if a request fails.
 
-- Set `LLM_MODE=live` and fill the blank `LLM_API_KEY` with your own key.
-- `LLM_MODEL` is prefilled with `gptluna5.6` as requested. Use the exact model or deployment identifier shown in your HKUST account if it differs.
-- Fill `LLM_BASE_URL` with the OpenAI-compatible base documented by HKUST, or set `LLM_CHAT_URL` to their complete Chat Completions URL, including the documented API version if required. The full URL takes precedence.
-- Set `LLM_AUTH_HEADER` to the documented header. Supported values are `Authorization` (Bearer), `api-key`, and `Ocp-Apim-Subscription-Key`. If the model rejects the JSON-mode request parameter, set `LLM_JSON_MODE=false`. The backend still requires schema-valid JSON.
-- Restart FastAPI. Process environment variables override `.env`. In PowerShell, `Remove-Item Env:LLM_MODE -ErrorAction SilentlyContinue` clears a previous session-only mock override.
+1. If you do not already have a local `.env`, copy `.env.example` to `.env` in the project root. Keep this file local. The repository ignores it.
+2. Set `LLM_MODE=live`, provide your institution-issued `LLM_API_KEY` and enter the exact HTTPS `LLM_BASE_URL` from HKUST. The SDK adds `/chat/completions`. Set `LLM_MODEL=gpt-5.6-luna` explicitly if upgrading an older `.env`. The client sets the `api-key` header itself.
+3. Use `LLM_TIMEOUT` for the SDK request timeout and `LLM_MAX_RETRIES` for the number of additional attempts. If HKUST explicitly rejects the JSON-mode request parameter, set `LLM_JSON_MODE=false`. The application will still validate structured JSON responses. An existing `LLM_CHAT_URL` overrides the base URL. Clear it if you want to use only `LLM_BASE_URL`.
+4. Install the updated backend dependencies, then run the connection test from the repository root:
 
-For the first live check, diagnose one short date range after a live analysis run. Verify the run's `mode`, `model` and success counts. Then generate options for a single non-safety issue and check that its saved `mode` is `live`, the profile is correct, and all evidence resolves to the issue. Safety options use deterministic templates so their immediate escalation does not depend on the provider. The gateway adapter is tested with simulated HTTP. A real HKUST request requires your institution-issued configuration and credentials.
+   ```powershell
+   python -m pip install -r backend/requirements-dev.txt
+   python test_llm_connection.py
+   ```
+
+   Success prints `HKUST GenAI live connection successful` and the configured model. The test sends one synthetic prompt, uses no restaurant data, and prints neither credentials nor raw provider output. In mock mode it exits without a provider request. Process environment variables override `.env`; in PowerShell, `Remove-Item Env:LLM_MODE -ErrorAction SilentlyContinue` clears a previous mock override.
+
+5. Restart FastAPI and use Swagger to run a small scoped analysis, diagnosis, then recommendations for a non-safety issue. Inspect `mode` and `model` on runs and recommendations, and `diagnosis_mode` and `diagnosis_model` on reports. Immediate safety triage and safety options stay available through local rules. Mock results and deterministic rules are labeled separately from live output.
+
+Follow-up interpretation and next-round recommendation generation are later-phase work. Their AI prompts should use this same backend SDK adapter and configured model.
 
 ## ReviewLens · Member 2 数据交接
 

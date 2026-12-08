@@ -61,9 +61,7 @@ class AnalysisStore:
         self.path = path
         self.mode = settings.mode
         self.model = settings.model_name
-        provider = settings.base_url.rstrip("/") if self.mode == "live" else ""
-        if self.mode == "live" and (settings.chat_url or settings.auth_header != "Authorization" or not settings.json_mode):
-            provider = [settings.endpoint, settings.auth_header, settings.json_mode]
+        provider = [settings.endpoint, "hkust-genai-sdk-v1", settings.json_mode] if self.mode == "live" else ""
         self.key = digest(json.dumps([self.mode, self.model, provider, PROMPT_VERSION]))
 
     @contextmanager

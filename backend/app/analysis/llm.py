@@ -1,17 +1,19 @@
 import json
 import os
-import time
 from dataclasses import dataclass
 from typing import Literal, TypeVar
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
-import httpx2
+import httpx
 from dotenv import dotenv_values
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, Field, ValidationError
 
 from ..settings import ROOT
 
 Response = TypeVar("Response", bound=BaseModel)
+DEFAULT_MODEL = "gpt-5.6-luna"
+CHAT_PATH = "/chat/completions"
 
 
 class ProviderError(Exception):
@@ -22,9 +24,8 @@ class LLMSettings(BaseModel):
     mode: Literal["mock", "live"] = "mock"
     base_url: str = ""
     chat_url: str = ""
-    auth_header: Literal["Authorization", "api-key", "Ocp-Apim-Subscription-Key"] = "Authorization"
     json_mode: bool = True
-    model: str = ""
+    model: str = DEFAULT_MODEL
     timeout: float = Field(default=30, gt=0, le=300)
     max_retries: int = Field(default=2, ge=0, le=8)
     batch_size: int = Field(default=10, ge=1, le=100)
@@ -35,20 +36,22 @@ class LLMSettings(BaseModel):
 
     @property
     def endpoint(self) -> str:
-        return self.chat_url or (self.base_url.rstrip("/") + "/chat/completions" if self.base_url else "")
+        return self.chat_url or (self.base_url.rstrip("/") + CHAT_PATH if self.base_url else "")
 
     def configuration_error(self, api_key: str) -> str | None:
         if self.mode == "mock":
             return None
         try:
             url = urlsplit(self.endpoint)
-            valid_url = url.scheme in ("http", "https") and url.hostname and not (
-                url.username or url.password or (url.query and not self.chat_url) or url.fragment
+            valid_url = (
+                url.scheme == "https" and url.hostname and url.path.endswith(CHAT_PATH)
+                and not (url.username or url.password or url.fragment)
+                and (not url.query or bool(self.chat_url))
             )
         except ValueError:
             valid_url = False
         if not valid_url or not api_key.strip() or not self.model.strip():
-            return "Live analysis requires LLM_API_KEY, LLM_BASE_URL or LLM_CHAT_URL (HTTP or HTTPS), and LLM_MODEL."
+            return "Live analysis requires LLM_API_KEY, LLM_MODEL, and a valid HTTPS LLM_BASE_URL or LLM_CHAT_URL."
         return None
 
 
@@ -66,41 +69,53 @@ def load_settings() -> tuple[LLMSettings, str]:
 class OpenAIClient:
     settings: LLMSettings
     api_key: str
-    transport: httpx2.BaseTransport | None = None
+    transport: httpx.BaseTransport | None = None
+
+    def complete(self, messages: list[dict], *, json_mode: bool = False) -> str:
+        if self.settings.mode != "live":
+            raise ProviderError("The HKUST client requires live mode.")
+        if error := self.settings.configuration_error(self.api_key):
+            raise ProviderError(error)
+        location = urlsplit(self.settings.endpoint)
+        base_url = urlunsplit(location._replace(path=location.path.removesuffix(CHAT_PATH), query=""))
+        http_client = httpx.Client(transport=self.transport, timeout=self.settings.timeout) if self.transport else None
+        options = {"response_format": {"type": "json_object"}} if json_mode else {}
+        try:
+            with OpenAI(
+                api_key=self.api_key,
+                base_url=base_url,
+                default_headers={"api-key": self.api_key},
+                default_query=dict(parse_qsl(location.query)),
+                timeout=self.settings.timeout,
+                max_retries=self.settings.max_retries,
+                http_client=http_client,
+            ) as client:
+                result = client.chat.completions.create(
+                    model=self.settings.model, messages=messages, **options,
+                )
+        except APITimeoutError:
+            raise ProviderError("LLM request timed out.") from None
+        except APIConnectionError:
+            raise ProviderError("Could not connect to the HKUST GenAI provider.") from None
+        except APIStatusError as error:
+            raise ProviderError(f"LLM provider returned HTTP {error.status_code}.") from None
+        except (APIError, ValueError):
+            raise ProviderError("LLM returned an invalid or unexpected response.") from None
+
+        if not result.choices or not isinstance(result.choices[0].message.content, str):
+            raise ProviderError("LLM returned no text content.")
+        return result.choices[0].message.content
 
     def generate_structured(self, task: str, payload: object, response_schema: type[Response]) -> Response:
-        request = {
-            "model": self.settings.model,
-            "messages": [
+        content = self.complete(
+            [
                 {"role": "system", "content": task + "\nReturn JSON matching this schema: "
                  + json.dumps(response_schema.model_json_schema())},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
-        }
-        if self.settings.json_mode:
-            request["response_format"] = {"type": "json_object"}
-        header = self.settings.auth_header
-        token = f"Bearer {self.api_key}" if header == "Authorization" else self.api_key
-        with httpx2.Client(timeout=self.settings.timeout, transport=self.transport) as client:
-            for attempt in range(self.settings.max_retries + 1):
-                try:
-                    result = client.post(
-                        self.settings.endpoint, json=request, headers={header: token}
-                    )
-                except httpx2.TimeoutException:
-                    error = "LLM request timed out."
-                except httpx2.TransportError:
-                    error = "Could not connect to the LLM provider."
-                else:
-                    if result.is_success:
-                        try:
-                            content = result.json()["choices"][0]["message"]["content"]
-                            return response_schema.model_validate_json(content)
-                        except (ValueError, TypeError, KeyError, IndexError, ValidationError):
-                            raise ProviderError("LLM returned invalid or unexpected JSON.") from None
-                    error = f"LLM provider returned HTTP {result.status_code}."
-                    if result.status_code not in (408, 429) and result.status_code < 500:
-                        raise ProviderError(error)
-                if attempt < self.settings.max_retries:
-                    time.sleep(min(0.25 * 2**attempt, 4))
-        raise ProviderError(error)
+            json_mode=self.settings.json_mode,
+        )
+        try:
+            return response_schema.model_validate_json(content)
+        except ValidationError:
+            raise ProviderError("LLM returned invalid or unexpected JSON.") from None
